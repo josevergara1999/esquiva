@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ESQUIVA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316283a'/%3E%3Cpath d='M6 26 16 4l10 22z' fill='%236f9fc8'/%3E%3Cpath d='M4 24h24v4H4z' fill='%23f4b263'/%3E%3C/svg%3E">
 <meta name="description" content="Entrena tus esquivas y tus skillshots. Se juega en computador, con mouse y teclado.">
 <meta property="og:title" content="ESQUIVA">
 <meta property="og:description" content="Entrena tus esquivas y tus skillshots. Se juega en computador, con mouse y teclado.">
@@ -421,7 +422,9 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
     var r = pose.raiz || {}, h = modelo.altura, M = { raiz: mTRS([0, 0, 0], r, (r.dx || 0) * h, (r.dy || 0) * h, (r.dz || 0) * h) };
     modelo.orden.forEach(function (n) {
       var p = modelo.partes[n];
-      M[n] = mMul(M[p.padre], mTRS(p.pivote, pose[n] || {}, 0, 0, 0));
+      var l = mTRS(p.pivote, pose[n] || {}, 0, 0, 0), ez = (pose[n] || {}).ez;
+      if (ez) for (var i = 8; i < 11; i++) { l[i + 4] -= l[i] * ez * p.pivote[2]; l[i] *= 1 + ez; }
+      M[n] = mMul(M[p.padre], l);
     });
     return M;
   }
@@ -460,6 +463,820 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
   G.mallaMago = mallaMago;
 })(typeof window !== 'undefined' ? window : this);
 </script>
+<script>
+/* caballero.js — Caballero (JEFE) low-poly de ESQUIVA. Usa el kit LP de mago.js (cargar despues de mago.js).
+
+   Ejes: Y arriba, mira hacia +Z, mano izquierda en +X. Se modela en unidades de referencia
+   (alto total ALTO_REF, incluido el penacho) y se escala a opts.altura, con los pies en y = 0.
+
+   API (globales):
+     crearCaballero({altura})   -> { partes, orden, altura, triangulos } (mismo formato que crearMago)
+        partes: torso, faldonCapa, cabeza, hombreraIzq/Der, brazoIzq/Der, anteIzq/Der (la espada va en anteDer),
+                faldon, piernaIzq/Der, pieIzq/Der (de la rodilla hacia abajo)
+     poseCaballero(nombre, t)   -> 'quieto' | 'caminar' | 'atacar' (mismos periodos que poseMago; SUELTA en p = .42)
+*/
+(function (G) {
+  'use strict';
+  var L = G.LP, PI = Math.PI, TAU = PI * 2, ALTO_REF = 7.16;
+  var hex = L.hex, ani = L.ani, rec = L.rec, oct = L.oct, loft = L.loft, caja = L.caja, camino = L.camino, solido = L.solido, calco = L.calco, girar = L.girar, clave = L.clave;
+  var K = {
+    marfil: hex('#f1e8d0'), marfilB: hex('#ddd0b2'), marfilOsc: hex('#b5a588'),
+    azul: hex('#2f62a6'), azulB: hex('#28558f'), azulOsc: hex('#1f3f6e'), azulCl: hex('#4f8fd6'),
+    oro: hex('#e6a938'), oroOsc: hex('#b9792b'),
+    cuero: hex('#8b5630'), cueroB: hex('#a56a3a'), cueroOsc: hex('#5c3923'), suela: hex('#3b2519'),
+    crema: hex('#f2e4c0'), cremaB: hex('#dfcda2'),
+    negro: hex('#17161d'), acero: hex('#f6f2e6'), aceroB: hex('#cfc9ba')
+  };
+  /* la espada se inclina este angulo hacia adelante respecto del antebrazo */
+  var INCL = .6;
+
+  function crearCaballero(opts) {
+    opts = opts || {};
+    L.semilla(20261216);
+    var altura = opts.altura || 2, P = {}, orden = [];
+    function parte(nombre, padre, pivote) { orden.push(nombre); return (P[nombre] = { nombre: nombre, padre: padre, pivote: pivote, t: [], c: [] }); }
+    var torso = parte('torso', 'raiz', [0, 3.75, 0]);
+    var capa = parte('faldonCapa', 'torso', [0, 5.40, -.45]);
+    var cabeza = parte('cabeza', 'torso', [0, 5.55, 0]);
+    var hombreraIzq = parte('hombreraIzq', 'torso', [.95, 5.20, 0]);
+    var hombreraDer = parte('hombreraDer', 'torso', [-.95, 5.20, 0]);
+    var brazoIzq = parte('brazoIzq', 'torso', [.95, 5.20, 0]);
+    var brazoDer = parte('brazoDer', 'torso', [-.95, 5.20, 0]);
+    var anteIzq = parte('anteIzq', 'brazoIzq', [1.05, 4.20, 0]);
+    var anteDer = parte('anteDer', 'brazoDer', [-1.05, 4.20, 0]);
+    var faldon = parte('faldon', 'raiz', [0, 3.70, 0]);
+    var piernaIzq = parte('piernaIzq', 'raiz', [.40, 3.50, 0]);
+    var piernaDer = parte('piernaDer', 'raiz', [-.40, 3.50, 0]);
+    var pieIzq = parte('pieIzq', 'piernaIzq', [.40, 1.60, 0]);
+    var pieDer = parte('pieDer', 'piernaDer', [-.40, 1.60, 0]);
+    var r8 = PI / 8, r12 = PI / 12, r6 = PI / 6;
+
+    /* ---------------- TORSO: cota azul, peto en rombo con gema, cinturon, bolso ---------------- */
+    (function () {
+      var m = torso, s;
+      loft(m, [ani(8, 0, 3.62, 0, .50, [.40, .38], r8), ani(8, 0, 4.20, 0, .56, [.44, .40], r8), ani(8, 0, 4.95, 0, .80, [.50, .42], r8), ani(8, 0, 5.32, 0, .78, [.46, .40], r8), ani(8, 0, 5.56, 0, .30, .28, r8)],
+        function (t, sg) { return (t === 1 || t === 2) && (sg === 7 || sg === 0 || sg === 6) ? K.marfilB : ((t + sg) % 2 ? K.azul : K.azulB); }, { tapaIni: 1, tapaFin: 1 });
+      /* panuelo azul al cuello (tapa el arranque de la capa) */
+      loft(m, [ani(8, 0, 5.24, 0, .50, [.44, .52], r8), ani(8, 0, 5.50, 0, .46, [.42, .50], r8), ani(8, 0, 5.66, 0, .30, [.30, .34], r8)], function (t) { return t ? K.azulB : K.azul; }, { tapaIni: 1, tapaFin: K.azulOsc });
+      /* peto: rombo grande facetado + rombo interior + gema */
+      var c = [0, 4.84, .47];
+      solido(m, [[0, 5.50, .40], [.66, 4.90, .24], [0, 4.10, .40], [-.66, 4.90, .24], [0, 4.86, .66]], [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], K.marfil, .06);
+      solido(m, [[0, 5.22, .50], [.34, 4.86, .50], [0, 4.44, .50], [-.34, 4.86, .50], [0, 4.86, .76]], [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], K.acero, .05);
+      solido(m, [[0, 5.06, .64], [.13, 4.86, .64], [0, 4.64, .64], [-.13, 4.86, .64], [0, 4.86, .84]], [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], K.azulCl, .10);
+      /* adornos dorados entre peto y hombreras */
+      for (s = -1; s <= 1; s += 2) {
+        solido(m, [[s * .34, 5.04, .42], [s * .80, 5.10, .36], [s * .56, 5.50, .40], [s * .58, 5.22, .70]], [[0, 1, 3], [1, 2, 3], [2, 0, 3], [0, 1, 2]], K.oro, .06);
+        solido(m, [[s * .50, 4.90, .40], [s * .78, 4.96, .34], [s * .66, 5.12, .40], [s * .70, 4.84, .62]], [[0, 1, 3], [1, 2, 3], [2, 0, 3], [0, 1, 2]], K.oroOsc, .06);
+      }
+      /* cinturon, hebilla y bolso (cadera izquierda) */
+      loft(m, [ani(8, 0, 3.58, 0, .61, [.49, .46], r8), ani(8, 0, 3.96, 0, .61, [.49, .46], r8)], K.cuero, { tapaIni: K.cueroOsc, tapaFin: K.cueroOsc });
+      caja(m, -.17, .17, 3.55, 3.99, .40, .53, K.oro);
+      caja(m, -.085, .085, 3.66, 3.88, .50, .55, K.oroOsc);
+      caja(m, .36, .72, 3.22, 3.66, .18, .52, K.cuero);
+      caja(m, .35, .73, 3.48, 3.70, .50, .56, K.cueroB);
+      caja(m, .50, .58, 3.42, 3.52, .55, .59, K.oro);
+      caja(m, -.70, -.46, 3.30, 3.62, .16, .44, K.cueroOsc);
+    })();
+
+    /* ---------------- CAPA: lamina con grosor, borde en picos, cruz marfil ---------------- */
+    (function () {
+      var ks = [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1];
+      function plano(y) { return -.45 - (5.45 - y) * .10; }
+      function aro(y, w, gr, zig) {
+        var inn = [], out = [], cv = .10 + .12 * (5.45 - y) / 5.2;
+        ks.forEach(function (k, q) {
+          var e = Math.max(0, (Math.abs(k) - .5) / .5), yy = y - (zig && q % 2 === 0 ? zig : 0), z = plano(yy) + cv * e * e;
+          out.push([k * w, yy, z]); inn.push([k * (w - gr * .6), yy, z + gr]);
+        });
+        return inn.concat(out.reverse());
+      }
+      loft(capa, [aro(.64, 1.44, 0, .40), aro(.86, 1.40, .05), aro(.99, 1.38, .05), aro(1.60, 1.28, .05), aro(2.80, 1.12, .05), aro(4.00, .94, .05), aro(4.90, .80, .05), aro(5.45, .60, 0)],
+        function (t, s) {
+          if (s < 8) return K.azulOsc;
+          if (s === 8 || s === 17) return K.azulB;
+          if (t === 1) return K.oro;
+          if (t === 0) return K.azulCl;
+          return (s % 2) ? K.azul : K.azulB;
+        }, { jit: .06 });
+      var n = L.nor([0, .10, -1]), yc = 3.85;
+      calco(capa, [0, yc, plano(yc)], [-1, 0, 0], n, [
+        [[-.075, 0], [.075, 0], [.15, .70], [-.15, .70]], [[-.15, -.88], [.15, -.88], [.075, 0], [-.075, 0]],
+        [[0, -.075], [.42, -.15], [.42, .15], [0, .075]], [[-.42, -.15], [0, -.075], [0, .075], [-.42, .15]]], K.marfil);
+    })();
+
+    /* ---------------- CABEZA: yelmo marfil, visera en T, penacho azul ---------------- */
+    (function () {
+      var m = cabeza, hz = .04;
+      loft(m, [ani(6, 0, 5.40, 0, .22, .22), ani(6, 0, 5.72, 0, .24, .24)], K.negro, { tapaIni: 1 });
+      loft(m, [oct(0, 5.62, hz, .31, .33, .10), oct(0, 5.80, hz, .40, .42, .12), oct(0, 6.22, hz, .41, .43, .13), oct(0, 6.42, hz, .32, .34, .12), oct(0, 6.52, hz, .14, .16, .05)],
+        function (t, s) { return t === 0 ? K.marfilB : (s >= 2 && s <= 4) ? K.marfilB : K.marfil; }, { tapaIni: K.marfilOsc, tapaFin: 1, jit: .04 });
+      /* visera en T */
+      caja(m, -.27, .27, 6.02, 6.13, hz + .36, hz + .455, K.negro, null, .02);
+      caja(m, -.05, .05, 5.68, 6.04, hz + .30, hz + .455, K.negro, null, .02);
+      /* cresta dorada y penacho que sube y se curva hacia atras */
+      caja(m, -.05, .05, 6.30, 6.58, hz - .30, hz + .34, K.oro);
+      camino(m, [[0, 6.42, .04], [0, 6.70, .02], [0, 6.92, -.16], [0, 6.94, -.48], [0, 6.74, -.78], [0, 6.40, -.94]],
+        [[.11, .08], [.17, .10], [.22, .115], [.22, .115], [.16, .09], 0], 6, [1, 0, 0], function (t, s) { return (s === 0 || s === 5) ? K.azulCl : (s % 2 ? K.azul : K.azulB); }, { tapaIni: 1, jit: .07 });
+    })();
+
+    /* ---------------- HOMBRERAS: tres laminas marfil con filo dorado y aleta junto al yelmo ---------------- */
+    function hombrera(m, sg) {
+      var tf = girar([sg * .70, 5.30, 0], 0, 0, -sg * .28);
+      function lame(cx, y0, y1, a, b) {
+        var R = [ani(8, cx, y0, 0, a[0], a[1], r8), ani(8, cx, y0 + .09, 0, a[0], a[1], r8), ani(8, cx, y1, 0, b[0], b[1], r8)];
+        if (a[2]) R.push(ani(8, cx - sg * .06, a[2], 0, b[0] * .5, b[1] * .5, r8));
+        loft(m, R.map(function (r) { return r.map(tf); }), function (t, s) { return t === 0 ? K.oro : (t === 2 ? K.acero : (s % 2 ? K.marfil : K.marfilB)); }, { tapaIni: K.marfilOsc, tapaFin: K.marfil, jit: .05 });
+      }
+      lame(sg * 1.24, 4.52, 4.95, [.40, .50], [.36, .46]);
+      lame(sg * 1.15, 4.86, 5.28, [.47, .57], [.40, .50]);
+      lame(sg * 1.00, 5.18, 5.62, [.56, .63, 5.82], [.44, .50]);
+      solido(m, [[sg * .50, 5.50, -.30], [sg * .50, 5.50, .30], [sg * .90, 5.62, 0], [sg * .50, 6.08, 0]].map(tf), [[0, 1, 2], [0, 1, 3], [1, 2, 3], [2, 0, 3]], K.marfil, .06);
+    }
+    hombrera(hombreraIzq, 1); hombrera(hombreraDer, -1);
+
+    /* ---------------- BRAZOS: cota azul, guantelete acampanado, mano de cuero ---------------- */
+    function brazo(m, an, sg) {
+      var cx = sg * 1.05;
+      loft(m, [ani(6, cx, 4.08, 0, .21, .22, r6), ani(6, cx, 4.60, 0, .24, .25, r6), ani(6, cx, 5.26, 0, .22, .24, r6)], function (t, s) { return (t + s) % 2 ? K.azul : K.azulB; }, { tapaIni: 1, tapaFin: 1 });
+      loft(an, [ani(6, cx, 3.40, 0, .19, .20, r6), ani(6, cx, 3.54, 0, .21, .22, r6), ani(6, cx, 4.10, 0, .33, .34, r6), ani(6, cx, 4.20, 0, .35, .36, r6)],
+        function (t, s) { return t === 2 ? K.oro : (s % 2 ? K.marfil : K.marfilB); }, { tapaIni: K.marfilOsc, tapaFin: K.azulOsc });
+      loft(an, [ani(6, cx, 3.00, 0, .15, .17, r6), ani(6, cx, 3.10, 0, .19, .22, r6), ani(6, cx, 3.42, 0, .18, .21, r6)], K.cuero, { tapaIni: K.cueroOsc, tapaFin: 1 });
+    }
+    brazo(brazoIzq, anteIzq, 1); brazo(brazoDer, anteDer, -1);
+
+    /* ---------------- ESPADA (mano derecha): hoja larga, guarda dorada ---------------- */
+    (function () {
+      var m = anteDer, cx = -1.05, H = [cx, 3.24, .02], tf = girar(H, -INCL, 0, 0);
+      function T(r) { return r.map(tf); }
+      caja(m, cx - .05, cx + .05, 2.98, 3.60, -.03, .07, K.cueroOsc, tf);
+      caja(m, cx - .09, cx + .09, 3.60, 3.76, -.07, .11, K.oro, tf);
+      caja(m, cx - .42, cx + .42, 2.86, 2.99, -.06, .10, K.oro, tf);
+      caja(m, cx - .13, cx + .13, 2.80, 3.05, -.09, .13, K.oroOsc, tf);
+      var pt = [cx, .30, .02];
+      loft(m, [T([pt, pt, pt, pt]), T(ani(4, cx, .72, .02, .13, .05)), T(ani(4, cx, 2.86, .02, .16, .06))], function (t, s) { return (s === 0 || s === 2) ? K.acero : K.aceroB; }, { tapaFin: K.aceroB, jit: .03 });
+    })();
+
+    /* ---------------- FALDON: crema con ruedo azul y dorado, pano central azul ribeteado ---------------- */
+    (function () {
+      var m = faldon;
+      loft(m, [ani(12, 0, 1.72, 0, .97, [.70, .66], r12), ani(12, 0, 1.84, 0, .96, [.69, .65], r12), ani(12, 0, 2.14, 0, .92, [.66, .63], r12), ani(12, 0, 3.72, 0, .56, [.44, .42], r12)],
+        function (t, s) { return t === 0 ? K.oro : t === 1 ? K.azul : (s % 2 ? K.crema : K.cremaB); }, { tapaIni: K.cueroOsc, tapaFin: K.cremaB });
+      loft(m, [rec(-.03, .03, 1.28, .70, .765), rec(-.31, .31, 1.62, .66, .765), rec(-.25, .25, 3.70, .40, .505)], K.oro, { tapaIni: 1, tapaFin: 1 });
+      loft(m, [rec(-.01, .01, 1.42, .72, .795), rec(-.23, .23, 1.70, .68, .795), rec(-.18, .18, 3.70, .42, .535)], K.azul, { tapaIni: 1, tapaFin: 1 });
+      var n = L.nor([0, .26, 2.0]);
+      calco(m, [0, 2.25, .795 - .13 * .55], [1, 0, 0], n, [L.rombo(.10, .17)], K.oro);
+      calco(m, [0, 3.10, .795 - .13 * 1.4], [1, 0, 0], n, [L.rombo(.07, .12)], K.oro);
+    })();
+
+    /* ---------------- PIERNAS: muslo oscuro; de la rodilla abajo rodillera en punta, greba y bota ---------------- */
+    function pierna(m, pie, sg) {
+      var cx = sg * .40;
+      loft(m, [ani(6, cx, 1.50, 0, .22, .24, r6), ani(6, cx * .86, 2.60, 0, .25, .25, r6), ani(6, cx * .55, 3.50, 0, .17, .20, r6)], function (t) { return t ? K.cueroOsc : K.cuero; }, { tapaIni: 1, tapaFin: 1 });
+      loft(pie, [ani(8, cx, .42, 0, .21, .22, r8), ani(8, cx, 1.00, 0, .27, [.29, .27], r8), ani(8, cx, 1.56, 0, .24, .25, r8)],
+        function (t, s) { return (s >= 2 && s <= 4) ? K.cuero : (s === 7 ? K.marfil : K.marfilB); }, { tapaIni: 1, tapaFin: K.marfilOsc });
+      solido(pie, [[cx, 1.98, .20], [cx + .28, 1.56, .12], [cx, 1.10, .24], [cx - .28, 1.56, .12], [cx, 1.58, .54]], [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 1, 3], [2, 1, 3]], K.marfil, .07);
+      caja(pie, cx - .26, cx + .26, 0, .08, -.30, .60, K.suela);
+      loft(pie, [rec(cx - .24, cx + .24, .08, -.28, .58), rec(cx - .24, cx + .24, .24, -.28, .56), rec(cx - .22, cx + .22, .46, -.27, .26)], K.cuero, { tapaFin: 1 });
+      caja(pie, cx - .255, cx + .255, .07, .27, .36, .61, K.marfilB);
+      caja(pie, cx - .25, cx + .25, .40, .54, -.29, .28, K.cueroB);
+    }
+    pierna(piernaIzq, pieIzq, 1); pierna(piernaDer, pieDer, -1);
+
+    return L.empaquetar(P, orden, altura, ALTO_REF);
+  }
+
+  /* =================================================================== */
+  var SEGUIR = .4;   /* cuanto acompana la hombrera al brazo */
+  function poseCaballero(nombre, t) {
+    t = t || 0;
+    var S = Math.sin, C = Math.cos, o = { raiz: {}, torso: {}, faldonCapa: {}, cabeza: {}, hombreraIzq: {}, hombreraDer: {}, brazoIzq: {}, brazoDer: {}, anteIzq: {}, anteDer: {}, faldon: {}, piernaIzq: {}, piernaDer: {}, pieIzq: {}, pieDer: {} };
+    if (nombre === 'caminar') {
+      var f = t * TAU * 1.5, s = S(f), c = C(f);
+      o.raiz = { dy: .008 * C(2 * f) };
+      o.piernaIzq = { rx: -.04 - .19 * s }; o.piernaDer = { rx: -.04 + .19 * s };
+      o.pieIzq = { rx: .05 + .30 * Math.pow(.5 + .5 * c, 2) }; o.pieDer = { rx: .05 + .30 * Math.pow(.5 - .5 * c, 2) };
+      o.brazoIzq = { rx: .20 * s, rz: .05 }; o.brazoDer = { rx: -.12 * s, rz: -.06 };
+      o.anteIzq = { rx: -.34 + .12 * s }; o.anteDer = { rx: -.30 - .06 * s };
+      o.torso = { rx: .04, ry: .06 * s, rz: .012 * S(f + 1) };
+      o.cabeza = { rx: -.02, ry: -.05 * s };
+      o.faldon = { rx: .03 + .015 * C(2 * f), rz: .02 * s };
+      o.faldonCapa = { rx: .10 + .03 * C(2 * f + .6), rz: .02 * s, ry: -.03 * s };
+    } else if (nombre === 'atacar') {
+      var p = (t / 1.1) % 1; if (p < 0) p += 1;
+      /* 0-.28 levanta la espada · .28-.42 la baja apuntando al frente · .42-.62 sostiene · .62-1 vuelve */
+      var tw = clave(p, [[0, 0], [.28, -.22], [.42, .20], [.62, .18], [1, 0]]);
+      var gol = clave(p, [[0, 0], [.28, 0], [.42, 1], [.62, 1], [1, 0]]);
+      var car = clave(p, [[0, 0], [.28, 1], [.42, 0]]);
+      o.raiz = { dy: -.012 * gol, dz: .03 * gol };
+      o.torso = { ry: tw, rx: .12 * gol - .08 * car };
+      o.cabeza = { ry: -tw * .7, rx: -.08 * gol + .05 * car };
+      o.brazoDer = { rx: clave(p, [[0, 0], [.28, -1.75], [.42, -1.04], [.62, -1.02], [1, 0]]), rz: clave(p, [[0, 0], [.28, -.25], [.42, .10], [.62, .08], [1, 0]]) };
+      o.anteDer = { rx: clave(p, [[0, 0], [.28, -1.0], [.42, -.05], [.62, -.08], [1, 0]]) };
+      o.brazoIzq = { rx: clave(p, [[0, 0], [.28, -.30], [.42, .35], [.62, .30], [1, 0]]), rz: .15 * gol + .10 * car };
+      o.anteIzq = { rx: -.60 * gol - .30 * car };
+      o.piernaIzq = { rx: -.20 * gol }; o.piernaDer = { rx: .12 * gol };
+      o.pieIzq = { rx: .20 * gol }; o.pieDer = { rx: .05 * gol };
+      o.faldon = { rx: .04 * gol, ry: tw * .25 };
+      o.faldonCapa = { rx: .06 * car + .20 * gol, ry: -tw * .3 };
+    } else {
+      var b = S(t * 1.7);
+      o.raiz = { dy: .003 * b };
+      o.torso = { rx: .012 * b };
+      o.cabeza = { rx: .015 * S(t * 1.7 - .9), ry: .05 * S(t * .6) };
+      o.brazoIzq = { rz: .04 + .015 * b, rx: .02 * S(t * 1.7 - .5) }; o.brazoDer = { rz: -.05 - .015 * b, rx: .02 * S(t * 1.7 - .8) };
+      o.anteIzq = { rx: -.20 }; o.anteDer = { rx: -.22 + .02 * b };
+      o.faldon = { rz: .006 * S(t * .85) };
+      o.faldonCapa = { rx: .02 + .012 * S(t * 1.1), rz: .008 * S(t * .85) };
+    }
+    o.hombreraIzq = { rx: SEGUIR * (o.brazoIzq.rx || 0), rz: SEGUIR * (o.brazoIzq.rz || 0) };
+    o.hombreraDer = { rx: SEGUIR * (o.brazoDer.rx || 0), rz: SEGUIR * (o.brazoDer.rz || 0) };
+    return o;
+  }
+
+  G.crearCaballero = crearCaballero;
+  G.poseCaballero = poseCaballero;
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>
+/* elfa.js — Arquera elfa low-poly de ESQUIVA. Usa el kit LP de mago.js (cargar despues de mago.js).
+
+   Ejes: Y arriba, mira a +Z, mano izquierda (la del arco) en +X. Unidades de referencia: alto total 6.30
+   (punta de la capucha), pies en y = 0.
+
+   API (globales):
+     crearElfa({altura})   -> { partes, orden, altura, triangulos }  (mismo formato que crearMago)
+        partes: faldon, torso, capa, cabeza, brazoIzq, brazoDer, anteIzq, anteDer,
+                arco (hija de anteIzq), cuerdaA, cuerdaB (hijas de arco),
+                flecha (hija de anteDer), flechaPunta (hija de flecha), piernaIzq, piernaDer
+     poseElfa(nombre, t)   -> pose 'quieto' | 'caminar' | 'atacar' (mismos periodos que poseMago)
+        atacar: sube el arco y tensa (0-.28), apunta, SUELTA en p=.42 y vuelve a neutra en p=1.
+        La flecha vive escondida dentro del antebrazo derecho y se despliega solo mientras tensa;
+        las dos mitades de la cuerda apuntan a la mano derecha (se calcula con el esqueleto).
+*/
+(function (G) {
+  'use strict';
+  var L = G.LP, PI = Math.PI, TAU = PI * 2, ALTO_REF = 6.30;
+  var hex = L.hex, loft = L.loft, ani = L.ani, caja = L.caja, camino = L.camino, solido = L.solido, rec = L.rec, oct = L.oct,
+    girar = L.girar, mover = L.mover, clave = L.clave, res = L.res, sum = L.sum, esc = L.esc, nor = L.nor;
+
+  var K = {
+    cap: hex('#35523b'), capB: hex('#3f6045'), capBorde: hex('#4d7350'), capInt: hex('#1d2b23'),
+    cowl: hex('#46694a'), cowlB: hex('#3d5e43'),
+    capa: hex('#3a5a40'), capaB: hex('#436648'), capaInt: hex('#23352a'),
+    verde: hex('#64904f'), verdeB: hex('#588348'),
+    cafe: hex('#80563a'), cafeB: hex('#8d6040'), cafeOsc: hex('#523420'),
+    crema: hex('#ead9aa'), cremaB: hex('#d6c292'),
+    hombrera: hex('#ddd3b4'), hombreraB: hex('#b9ad8c'),
+    piel: hex('#f0a673'), pielB: hex('#da8a5b'),
+    pelo: hex('#f3df9c'), peloB: hex('#dcc37c'),
+    ojo: hex('#25a86c'), ojoOsc: hex('#1d241d'), ceja: hex('#7a5a30'),
+    manga: hex('#ecdfb8'), brazal: hex('#3c4033'), brazalB: hex('#4c5140'), guante: hex('#32281f'),
+    cuero: hex('#7a4a2c'), cueroB: hex('#94603a'), cueroOsc: hex('#4d2e1c'), hebilla: hex('#dcd8c6'),
+    pantalon: hex('#4a3325'), bota: hex('#70422a'), botaOsc: hex('#4c2c1c'), suela: hex('#2f1d15'),
+    arco: hex('#cc8040'), arcoB: hex('#b06a34'), cuerda: hex('#f4ecd4'),
+    carcaj: hex('#8c5832'), carcajB: hex('#6f4326'), pluma: hex('#211e1e'), astil: hex('#dcc48e'), punta: hex('#737a80')
+  };
+
+  /* ---------- medidas compartidas por el modelo y las poses ---------- */
+  function ejeBrazo(y) { return .60 + (4.45 - y) / 2.0 * .30; }          /* x del eje del brazo a la altura y */
+  var MANO_Y = 2.74, HX = ejeBrazo(MANO_Y), CODO_Y = 3.55;
+  var CANT = .35, OFF = .12, BRACE = .40, LARGO = 1.40, LCUERDA = 1.56;   /* arco */
+  var H = [HX, MANO_Y, 0], tfArco = girar(H, 0, 0, -CANT);
+  var TA = tfArco([HX + OFF, MANO_Y + BRACE, LARGO]), TB = tfArco([HX + OFF, MANO_Y + BRACE, -LARGO]);
+  var APOYO = [HX, MANO_Y, .19];                                         /* donde la flecha cruza el arco */
+  var PF = [-HX, MANO_Y, 0], FE = [-ejeBrazo(3.62), 3.62, 0];              /* flecha: del puno al codo */
+  var D0 = nor(res(FE, PF)), TH0 = -Math.asin(D0[0]);
+  var PIV = {
+    faldon: [0, 3.45, 0], torso: [0, 3.5, 0], capa: [0, 4.5, -.25], cabeza: [0, 4.72, .04],
+    brazoIzq: [.60, 4.38, 0], brazoDer: [-.60, 4.38, 0], anteIzq: [ejeBrazo(CODO_Y), CODO_Y, 0], anteDer: [-ejeBrazo(CODO_Y), CODO_Y, 0],
+    arco: H, cuerdaA: TA, cuerdaB: TB, flecha: PF, flechaPunta: FE, piernaIzq: [.26, 3.2, 0], piernaDer: [-.26, 3.2, 0]
+  };
+  var PADRE = { faldon: 'raiz', torso: 'raiz', capa: 'torso', cabeza: 'torso', brazoIzq: 'torso', brazoDer: 'torso', anteIzq: 'brazoIzq', anteDer: 'brazoDer',
+    arco: 'anteIzq', cuerdaA: 'arco', cuerdaB: 'arco', flecha: 'anteDer', flechaPunta: 'flecha', piernaIzq: 'raiz', piernaDer: 'raiz' };
+  var ORDEN = ['faldon', 'torso', 'capa', 'cabeza', 'brazoIzq', 'brazoDer', 'anteIzq', 'anteDer', 'arco', 'cuerdaA', 'cuerdaB', 'flecha', 'flechaPunta', 'piernaIzq', 'piernaDer'];
+
+  /* =================================================================== */
+  function crearElfa(opts) {
+    opts = opts || {};
+    L.semilla(20261216);
+    var altura = opts.altura || 2, P = {}, orden = [];
+    ORDEN.forEach(function (n) { orden.push(n); P[n] = { nombre: n, padre: PADRE[n], pivote: PIV[n], t: [], c: [] }; });
+    var jm = mover(.03), i;
+    /* cierra el canto de abajo de un lazo (cara de afuera 0..N + forro al reves) */
+    function canto(m, r, N, col) { for (var q = 0; q < N; q++) L.quad(m, r[q + 1], r[q], r[2 * N + 1 - q], r[2 * N - q], col); }
+
+    /* ---------------- FALDON: tunica cafe con ruedo crema en puntas y pano verde al frente ---------------- */
+    (function () {
+      var m = P.faldon, F = [ani(10, 0, 2.05, 0, .72, [.55, .52]), ani(10, 0, 2.27, 0, .70, [.535, .505]), ani(10, 0, 2.90, 0, .57, [.43, .41]), ani(10, 0, 3.54, 0, .43, .33)];
+      for (i = 0; i < 10; i += 2) { F[0][i][1] -= .24; F[1][i][1] -= .24; }
+      loft(m, F, function (t, s) {
+        if (t === 0) return K.crema;
+        if (s === 9 || s === 0) return t === 1 ? K.verdeB : K.verde;
+        if (s === 1 || s === 8) return K.cafeOsc;
+        return (s % 2) ? K.cafe : K.cafeB;
+      }, { tapaIni: K.cafeOsc, jit: .06 });
+    })();
+
+    /* ---------------- TORSO: pecho verde, cinturon, correa, cuello de la capucha, carcaj ---------------- */
+    (function () {
+      var m = P.torso, r8 = PI / 8;
+      loft(m, [ani(8, 0, 3.38, 0, .40, .30, r8), ani(8, 0, 3.70, 0, .41, .31, r8), ani(8, 0, 4.20, 0, .52, .34, r8), ani(8, 0, 4.46, 0, .52, .31, r8), ani(8, 0, 4.64, 0, .22, .22, r8)],
+        function (t, s) { return (s % 2) ? K.verde : K.verdeB; }, { tapaIni: 1, tapaFin: 1 });
+      /* cinturon con hebilla clara */
+      loft(m, [ani(8, 0, 3.40, 0, .47, .37, r8), ani(8, 0, 3.68, 0, .47, .37, r8)], K.cuero, { tapaIni: K.cueroOsc, tapaFin: K.cueroOsc });
+      caja(m, -.15, .15, 3.39, 3.69, .30, .40, K.hebilla);
+      caja(m, -.075, .075, 3.47, 3.61, .36, .415, K.cueroOsc);
+      /* correa del carcaj: del hombro derecho a la cadera izquierda */
+      camino(m, [[-.42, 4.22, .33], [.40, 3.66, .345]], [[.10, .06], [.10, .06]], 4, [0, 0, 1], K.cueroB, { rot: PI / 4, tapaIni: 1, tapaFin: 1 });
+      caja(m, -.10, .02, 3.86, 3.98, .34, .40, K.hebilla, girar([-.04, 3.92, .36], 0, 0, -.6));
+      /* bolsita en la cadera derecha */
+      caja(m, -.60, -.32, 3.02, 3.40, .16, .43, K.cuero);
+      caja(m, -.61, -.31, 3.24, 3.43, .41, .46, K.cueroB);
+      /* cuello ancho de la capucha, con pico al frente */
+      var C = [ani(10, 0, 4.12, 0, .61, [.48, .46]), ani(10, 0, 4.40, 0, .60, [.47, .46]), ani(10, 0, 4.70, 0, .48, [.42, .42]), ani(10, 0, 4.88, 0, .40, .37)];
+      C[0][0][1] = 3.84; C[0][0][2] += .02;
+      C = C.map(function (r) { return r.map(jm); });
+      loft(m, C, function (t, s) { return ((t + s) % 2) ? K.cowl : K.cowlB; }, { tapaIni: K.capInt, tapaFin: K.cowlB, jit: .07 });
+      /* carcaj en diagonal sobre la capa, con flechas de penacho negro que asoman por el hombro derecho */
+      var Qb = [.22, 2.98, -.86], Qt = [-.72, 4.86, -.72], dq = nor(res(Qt, Qb)), v0 = [0, 0, -1];
+      camino(m, [Qb, Qt], [[.30, .20], [.34, .23]], 4, v0, function (t, s) { return (s % 2) ? K.carcaj : K.carcajB; }, { rot: PI / 4, tapaIni: K.carcajB, tapaFin: K.cueroOsc });
+      camino(m, [sum(Qt, esc(dq, -.22)), sum(Qt, esc(dq, .03))], [[.39, .27], [.39, .27]], 4, v0, K.cueroB, { rot: PI / 4, tapaIni: 1, tapaFin: K.cueroOsc });
+      camino(m, [sum(Qb, esc(dq, -.03)), sum(Qb, esc(dq, .22))], [[.34, .23], [.34, .23]], 4, v0, K.cueroB, { rot: PI / 4, tapaIni: 1, tapaFin: 1 });
+      var lado = nor(L.cruz(dq, v0));
+      [[-.12, .03, .62], [.02, -.05, .74], [.13, .04, .56], [-.02, .07, .50]].forEach(function (e) {
+        var b = sum(sum(Qt, esc(lado, e[0])), esc(v0, e[1])), sep = sum(esc(lado, e[0] * .8), esc(v0, e[1] * .8));
+        var p1 = sum(sum(b, esc(dq, e[2] - .30)), esc(sep, .6)), p2 = sum(sum(b, esc(dq, e[2])), sep);
+        camino(m, [sum(b, esc(dq, -.05)), p1], [.03, .03], 3, v0, K.astil, {});
+        camino(m, [p1, p2], [[.085, .085], [.075, .075]], 4, v0, K.pluma, { tapaIni: 1, tapaFin: 1, jit: .25 });
+      });
+    })();
+
+    /* ---------------- CAPA: cae desde los hombros por la espalda y termina en puntas ---------------- */
+    (function () {
+      var N = 10;
+      function aro(y, rx, zc, rzB, zig, gr) {
+        var ext = [], inn = [], q, a, s, c, yy;
+        for (q = 0; q <= N; q++) {
+          a = PI / 2 + q * PI / N; s = Math.sin(a); c = Math.cos(a); yy = y - ((q % 2 === 0) ? zig : 0);
+          ext.push(jm([rx * s, yy, zc + rzB * c])); inn.push([(rx - gr) * s, yy, zc + (rzB - gr) * c]);
+        }
+        return ext.concat(inn.reverse());
+      }
+      var RC = loft(P.capa, [aro(1.86, 1.06, -.30, .66, .44, .05), aro(2.62, .88, -.29, .52, 0, .05), aro(3.50, .70, -.28, .38, 0, .05), aro(4.30, .56, -.27, .27, 0, .05), aro(4.66, .34, -.14, .20, 0, .05)],
+        function (t, s) { return (s === N || s === 2 * N + 1) ? K.capaB : s > N ? K.capaInt : ((s + t) % 2 ? K.capa : K.capaB); }, { jit: .07 });
+      canto(P.capa, RC[0], N, K.capaB);
+    })();
+
+    /* ---------------- CABEZA: cara, pelo rubio, orejas largas y capucha facetada con la punta hacia atras ---------------- */
+    (function () {
+      var m = P.cabeza, s, N = 10;
+      loft(m, [oct(0, 4.55, .06, .16, .16, .05), oct(0, 4.92, .08, .16, .16, .05)], K.pielB, { tapaIni: 1 });
+      loft(m, [oct(0, 4.84, .13, .15, .20, .05), oct(0, 5.02, .10, .33, .33, .10), oct(0, 5.35, .10, .40, .38, .12), oct(0, 5.70, .10, .36, .36, .12)], K.piel, { tapaIni: K.pielB, tapaFin: K.pelo, jit: .03 });
+      for (s = -1; s <= 1; s += 2) {
+        var x0 = s < 0 ? -.26 : .09, x1 = s < 0 ? -.09 : .26;
+        caja(m, x0, x1, 5.20, 5.32, .43, .487, K.ojo, null, .02);                                                             // ojo verde
+        caja(m, x0 + .055, x1 - .055, 5.22, 5.30, .45, .497, K.ojoOsc, null, .02);                                            // pupila
+        caja(m, x0 - .04, x1 + .04, 5.325, 5.385, .43, .51, K.ojoOsc, girar([s * .17, 5.35, .48], 0, 0, s * .30));               // ceno
+        solido(m, [[s * .37, 5.14, .42], [s * .37, 5.42, .44], [s * .40, 5.28, .20], [s * 1.06, 5.56, .22]], [[0, 1, 3], [1, 2, 3], [2, 0, 3], [0, 1, 2]], K.piel, .09);  // oreja
+        /* flequillo abierto al medio y mechon que cae junto a la cara */
+        solido(m, [[0, 5.78, .58], [s * .46, 5.78, .58], [s * .46, 5.22, .58], [0, 5.78, .40], [s * .46, 5.78, .40], [s * .46, 5.22, .40]],
+          [[0, 1, 2], [3, 4, 5], [0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [2, 0, 3], [2, 3, 5]], s < 0 ? K.pelo : K.peloB, .05);
+        var cx = s * .43;
+        loft(m, [rec(cx - .03, cx + .03, 4.86, .44, .50), rec(cx - .08, cx + .08, 5.30, .30, .585)], s < 0 ? K.peloB : K.pelo, { tapaIni: 1, tapaFin: 1 });
+      }
+      solido(m, [[-.04, 5.24, .46], [.04, 5.24, .46], [.07, 5.08, .45], [-.07, 5.08, .45], [0, 5.09, .58]], [[0, 3, 4], [1, 4, 2], [0, 4, 1], [3, 2, 4]], K.pielB, .05);   // nariz
+      caja(m, -.07, .07, 4.955, 4.985, .36, .418, K.pielB, null, .02);                                                           // boca
+      caja(m, -.27, .27, 5.62, 5.98, .02, .43, K.peloB);   // pelo bajo la capucha (tapa el hueco sobre la frente)
+      /* capucha: lazo cerrado (cara de afuera + forro oscuro); th0 abre la ventana de la cara */
+      function aro(y, rx, zF, zB, th0, cola, dy) {
+        var ext = [], inn = [], q, a, sn, c, rz, yy, gr = y < 5.3 ? .12 : .09, del = .30, zc = .08;
+        for (q = 0; q <= N; q++) {
+          a = q === 0 ? th0 : q === N ? TAU - th0 : th0 + del + (q - 1) * (TAU - 2 * th0 - 2 * del) / (N - 2);
+          sn = Math.sin(a); c = Math.cos(a); rz = (c > 0 ? zF : zB) + (q === 5 ? (cola || 0) : 0); yy = y + (q === 5 ? (dy || 0) : 0);
+          ext.push(jm([rx * sn, yy, zc + rz * c])); inn.push([(rx - gr) * sn, yy, zc + (rz - gr) * c]);
+        }
+        return ext.concat(inn.reverse());
+      }
+      var ap = [0, 6.30, -.02], apice = [];
+      for (i = 0; i < 2 * N + 2; i++) apice.push(ap);
+      var RH = loft(m, [aro(4.62, .44, .36, .40, 0), aro(4.86, .53, .45, .54, .10), aro(5.10, .63, .51, .70, .62), aro(5.45, .67, .57, .84, .72), aro(5.74, .63, .64, .98, .34),
+        aro(5.93, .50, .62, .98, 0, .22, .04), aro(6.14, .29, .38, .62, 0), apice],
+        function (t, sg) {
+          if (sg === N || sg === 2 * N + 1) return K.capBorde;
+          if (sg > N) return (t >= 3 && sg > N + 2 && sg < 2 * N - 1) ? null : K.capInt;   // el forro de atras no se ve y asomaba por la punta
+          if (sg === 0 || sg === N - 1) return t >= 4 ? K.capB : K.capBorde;
+          return ((sg + t) % 2) ? K.cap : K.capB;
+        }, { jit: .08 });
+      canto(m, RH[0], N, K.capInt);
+    })();
+
+    /* ---------------- BRAZOS: hombrera clara, manga verde corta, manga crema, brazal y guante oscuros ---------------- */
+    function brazo(m, an, sg) {
+      function A(y, r) { return ani(6, sg * ejeBrazo(y), y, 0, r * 1.1, r * 1.18, PI / 6); }
+      var cu = [K.manga, K.manga, K.capInt, K.verdeB, K.verde];
+      loft(m, [A(3.42, .12), A(3.52, .165), A(4.00, .175), A(4.00, .23), A(4.32, .22), A(4.48, .11)], function (t) { return cu[t]; }, { tapaIni: K.manga, tapaFin: K.verde });
+      var xa = sg > 0 ? .40 : -1.00, xb = sg > 0 ? 1.00 : -.40, tf = girar([sg * .60, 4.47, 0], 0, 0, -sg * .36);
+      caja(m, xa, xb, 4.43, 4.55, -.29, .29, K.hombrera, tf);
+      caja(m, sg > 0 ? .66 : -1.05, sg > 0 ? 1.05 : -.66, 4.33, 4.43, -.25, .25, K.hombreraB, tf);
+      var ca = [K.guante, K.guante, K.brazal, K.brazal, K.brazalB, K.brazalB, K.manga, K.manga];
+      loft(an, [A(2.58, .10), A(2.64, .15), A(2.88, .155), A(2.88, .205), A(3.10, .20), A(3.32, .21), A(3.32, .165), A(3.60, .17), A(3.68, .11)],
+        function (t) { return ca[t]; }, { tapaIni: K.guante, tapaFin: K.manga });
+    }
+    brazo(P.brazoIzq, P.anteIzq, 1); brazo(P.brazoDer, P.anteDer, -1);
+
+    /* ---------------- ARCO (mano izquierda): tendido a lo largo de Z; al levantar el brazo queda vertical ---------------- */
+    (function () {
+      var m = P.arco, zs = [-1.40, -1.30, -.90, -.45, -.15, .15, .45, .90, 1.30, 1.40], ys = [.40, .44, .27, .10, 0, 0, .10, .27, .44, .40],
+        rs = [[.04, .035], [.055, .045], [.075, .055], [.085, .06], [.08, .065], [.08, .065], [.085, .06], [.075, .055], [.055, .045], [.04, .035]];
+      camino(m, zs.map(function (z, k) { return [HX + OFF, MANO_Y + ys[k], z]; }), rs, 5, [1, 0, 0], function (t, s) { return (s % 2) ? K.arco : K.arcoB; }, { mov: tfArco, tapaIni: 1, tapaFin: 1 });
+      camino(m, [[HX + OFF, MANO_Y, -.17], [HX + OFF, MANO_Y, .17]], [.10, .10], 5, [1, 0, 0], K.cueroOsc, { mov: tfArco, tapaIni: 1, tapaFin: 1 });
+      camino(P.cuerdaA, [TA, [TA[0], TA[1], TA[2] - LCUERDA]], [.022, .022], 3, [1, 0, 0], K.cuerda, { tapaIni: 1, tapaFin: 1, jit: .02 });
+      camino(P.cuerdaB, [[TB[0], TB[1], TB[2] + LCUERDA], TB], [.022, .022], 3, [1, 0, 0], K.cuerda, { tapaIni: 1, tapaFin: 1, jit: .02 });
+    })();
+
+    /* ---------------- FLECHA: plegada dentro del antebrazo derecho; se despliega al tensar ---------------- */
+    (function () {
+      var p2 = sum(FE, esc(D0, -.64)), p3 = sum(FE, esc(D0, -.82));
+      camino(P.flecha, [PF, FE], [.028, .028], 3, [0, 0, 1], K.astil, { tapaIni: 1, tapaFin: 1 });
+      camino(P.flechaPunta, [p2, FE], [.028, .028], 3, [0, 0, 1], K.astil, { tapaIni: 1, tapaFin: 1 });
+      camino(P.flechaPunta, [p3, p2], [0, .065], 4, [0, 0, 1], K.punta, { tapaFin: 1 });
+    })();
+
+    /* ---------------- PIERNAS: pantalon oscuro y botas altas con vuelta crema ---------------- */
+    function pierna(m, sg) {
+      var cx = sg * .42;
+      loft(m, [ani(6, sg * .40, 1.45, 0, .165, .165), ani(6, sg * .27, 3.30, 0, .215, .215)], K.pantalon, { tapaIni: 1, tapaFin: 1 });
+      caja(m, cx - .235, cx + .235, 0, .07, -.27, .56, K.suela);
+      loft(m, [rec(cx - .215, cx + .215, .07, -.25, .54), rec(cx - .215, cx + .215, .22, -.25, .54), rec(cx - .20, cx + .20, .40, -.25, .26)], K.bota, { tapaFin: 1 });
+      loft(m, [rec(cx - .195, cx + .195, .30, -.24, .18), rec(cx - .21, cx + .21, 1.50, -.25, .19)], K.bota);
+      caja(m, cx - .215, cx + .215, .52, .64, -.26, .20, K.botaOsc);
+      loft(m, [rec(cx - .25, cx + .25, 1.36, -.29, .23), rec(cx - .30, cx + .30, 1.74, -.34, .28)], function (t, s) { return (s % 2) ? K.crema : K.cremaB; }, { tapaIni: K.cremaB, tapaFin: K.cremaB });
+    }
+    pierna(P.piernaIzq, 1); pierna(P.piernaDer, -1);
+
+    return L.empaquetar(P, orden, altura, ALTO_REF);
+  }
+
+  /* =================================================================== */
+  /* POSES */
+  var ESQ = { altura: ALTO_REF, orden: ['torso', 'brazoIzq', 'brazoDer', 'anteIzq', 'anteDer', 'arco'], partes: {} };
+  ESQ.orden.forEach(function (n) { ESQ.partes[n] = { padre: PADRE[n], pivote: PIV[n] }; });
+  function aMundo(m, p) { return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]]; }
+  function dirLocal(m, v) { return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[4] * v[0] + m[5] * v[1] + m[6] * v[2], m[8] * v[0] + m[9] * v[1] + m[10] * v[2]]; }
+  function aLocal(m, p) { return dirLocal(m, [p[0] - m[12], p[1] - m[13], p[2] - m[14]]); }
+  function lim(x) { return x < -1 ? -1 : x > 1 ? 1 : x; }
+
+  /* posturas clave del ataque (afinadas con el esqueleto) */
+  var ATK = {
+    tw: -.55,
+    bI: { rx: -1.45, ry: .30, rz: 0 }, aI: -.15, arc: { rx: 0, ry: 0, rz: .35 },
+    R1: { rx: -1.30, ry: 1.01, rz: .02, a: -.39 },
+    R2: { rx: .10, ry: 1.16, rz: -1.58, a: -2.04 },
+    R3: { rx: .01, ry: .61, rz: -1.44, a: -2.33 }
+  };
+
+  function poseElfa(nombre, t) {
+    t = t || 0;
+    var S = Math.sin, o = { raiz: {}, faldon: {}, torso: {}, capa: {}, cabeza: {}, brazoIzq: {}, brazoDer: {}, anteIzq: {}, anteDer: {}, arco: {}, cuerdaA: {}, cuerdaB: {}, flecha: {}, flechaPunta: {}, piernaIzq: {}, piernaDer: {} };
+    if (nombre === 'caminar') {
+      var f = t * TAU * 1.5, s = S(f);
+      o.raiz = { dy: .008 * Math.cos(2 * f) };
+      o.piernaIzq = { rx: -.04 - .25 * s }; o.piernaDer = { rx: -.04 + .25 * s };
+      o.brazoIzq = { rx: -.06 + .20 * s, rz: .05 }; o.brazoDer = { rx: -.32 * s, rz: -.05 };
+      o.anteIzq = { rx: -.30 + .10 * s }; o.anteDer = { rx: -.24 - .12 * s };
+      o.torso = { rx: .05, ry: .07 * s, rz: .015 * S(f + 1) };
+      o.cabeza = { rx: -.03, ry: -.06 * s, rz: .02 * S(f + .5) };
+      o.faldon = { rx: .04 + .02 * Math.cos(2 * f), rz: .02 * s };
+      o.capa = { rx: .05 + .025 * Math.cos(2 * f + .6), rz: -.02 * s };
+    } else if (nombre === 'atacar') {
+      var p = (t / 1.1) % 1; if (p < 0) p += 1;
+      /* 0-.18 sube el arco · .14-.28 tensa · .28-.42 apunta · .42 suelta · .52-1 vuelve */
+      var kb = clave(p, [[0, 0], [.18, 1], [.60, 1], [1, 0]]), A = ATK;
+      var rec0 = clave(p, [[.42, 0], [.47, 1], [.62, .6], [1, 0]]);
+      function kd(c) { return clave(p, [[0, 0], [.14, A.R1[c]], [.28, A.R2[c]], [.42, A.R2[c]], [.49, A.R3[c]], [.64, A.R3[c]], [1, 0]]); }
+      o.raiz = { dy: -.012 * kb, dz: -.012 * rec0 };
+      o.torso = { ry: A.tw * kb, rx: -.05 * kb - .03 * rec0 };
+      o.cabeza = { ry: -A.tw * .8 * kb, rx: .04 * kb };
+      o.brazoIzq = { rx: A.bI.rx * kb + .05 * rec0, ry: A.bI.ry * kb, rz: A.bI.rz * kb };
+      o.anteIzq = { rx: A.aI * kb };
+      o.arco = { rx: A.arc.rx * kb + .10 * rec0, ry: A.arc.ry * kb, rz: A.arc.rz * kb };
+      o.brazoDer = { rx: kd('rx'), ry: kd('ry'), rz: kd('rz') };
+      o.anteDer = { rx: kd('a') };
+      o.piernaIzq = { rx: -.16 * kb, rz: .03 * kb }; o.piernaDer = { rx: .13 * kb, rz: -.03 * kb };
+      o.faldon = { ry: A.tw * .35 * kb };
+      o.capa = { rx: .04 * kb + .05 * rec0 };
+      /* flecha y cuerda: apuntan con el esqueleto ya posado */
+      var wF = clave(p, [[.03, 0], [.13, 1], [.42, 1], [.445, 0]]), wC = clave(p, [[.09, 0], [.15, 1], [.42, 1], [.432, 0]]);
+      if (wF > 0 || wC > 0) {
+        var M = L.matrices(ESQ, o), Fw = aMundo(M.anteDer, PF), Gw = aMundo(M.arco, APOYO);
+        var d = dirLocal(M.anteDer, nor(res(Gw, Fw))), rx = Math.atan2(d[2], d[1]);
+        if (rx < 0) rx += TAU;
+        o.flecha = { rx: rx * wF, rz: (-Math.asin(lim(d[0])) - TH0) * wF };
+        o.flechaPunta = { rz: PI * clave(p, [[.03, 0], [.11, 1], [.42, 1], [.445, 0]]) };
+        var Fl = aLocal(M.arco, Fw), mid = esc(sum(TA, TB), .5), tg = sum(mid, esc(res(Fl, mid), wC));
+        var da = nor(res(tg, TA)), db = nor(res(tg, TB));
+        o.cuerdaA = { rx: Math.asin(lim(da[1])) , ry: Math.atan2(-da[0], -da[2]), ez: L.lar(res(tg, TA)) / LCUERDA - 1 };
+        o.cuerdaB = { rx: -Math.asin(lim(db[1])), ry: Math.atan2(db[0], db[2]), ez: L.lar(res(tg, TB)) / LCUERDA - 1 };
+      }
+    } else {
+      var b = S(t * 1.7);
+      o.raiz = { dy: .003 * b };
+      o.torso = { rx: .012 * b };
+      o.cabeza = { rx: .02 * S(t * 1.7 - .9), ry: .06 * S(t * .6) };
+      o.brazoIzq = { rz: .03 + .02 * b, rx: .03 * S(t * 1.7 - .5) }; o.brazoDer = { rz: -.03 - .02 * b, rx: .03 * S(t * 1.7 - .8) };
+      o.anteIzq = { rx: -.18 }; o.anteDer = { rx: -.16 };
+      o.faldon = { rz: .006 * S(t * .85) };
+      o.capa = { rx: .015 + .012 * S(t * .85 + .4) };
+    }
+    return o;
+  }
+
+  G.crearElfa = crearElfa;
+  G.poseElfa = poseElfa;
+  G.__elfaAfinar = { ATK: ATK, ESQ: ESQ, PF: PF, APOYO: APOYO, H: H, TA: TA, TB: TB, tfArco: tfArco, HX: HX, OFF: OFF, MANO_Y: MANO_Y, BRACE: BRACE, PIV: PIV };
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>
+/* reptil.js — Guerrero reptil low-poly de ESQUIVA. Usa el kit LP de mago.js (cargar despues de mago.js).
+
+   Ejes: Y arriba, mira hacia +Z, mano izquierda en +X. Unidades de referencia: alto total 6.50, pies en y = 0.
+   API (globales):
+     crearReptil({altura})   -> { partes, orden, altura, triangulos } (mismo formato que crearMago)
+        partes: faldon, torso, cabeza, mandibula, brazoIzq, brazoDer, anteIzq, anteDer (con el espadon),
+                piernaIzq, piernaDer, pieIzq, pieDer (de la rodilla hacia abajo), cola, cola2
+     poseReptil(nombre, t)   -> 'quieto' | 'caminar' | 'atacar' (rugido: mandibula abierta en p = .42)
+*/
+(function (G) {
+  'use strict';
+  var L = G.LP, PI = Math.PI, TAU = PI * 2, ALTO_REF = 6.5;
+  var hex = L.hex, sum = L.sum, res = L.res, esc = L.esc, pto = L.pto, cruz = L.cruz, nor = L.nor, girar = L.girar,
+    ani = L.ani, rec = L.rec, loft = L.loft, caja = L.caja, camino = L.camino, solido = L.solido, clave = L.clave;
+
+  var K = {
+    verde: hex('#5b9382'), verdeB: hex('#4c8274'), verdeC: hex('#6ba691'), verdeOsc: hex('#3c6c66'), cresta: hex('#37656a'),
+    crema: hex('#ecdcb2'), cremaB: hex('#d6c296'), boca: hex('#93333a'), diente: hex('#f6f1df'), ojo: hex('#f6c844'), garra: hex('#352d30'),
+    cuero: hex('#8d5439'), cueroB: hex('#a86c49'), cueroOsc: hex('#6a3d2f'), pelvis: hex('#4b3a3b'),
+    peto: hex('#b4553f'), petoB: hex('#9c4636'), rojo: hex('#cb5a3f'), rojoC: hex('#e27a55'), rojoOsc: hex('#a04534'),
+    acero: hex('#d5dade'), aceroB: hex('#b9c1c8'), aceroOsc: hex('#8d98a2'), bronce: hex('#b98a4a')
+  };
+
+  function mez(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  /* pua: piramide de base rombo (c±a, c±b) y punta en c+eje */
+  function pua(m, c, eje, a, b, col) {
+    solido(m, [sum(c, a), sum(c, b), res(c, a), res(c, b), sum(c, eje)], [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 1, 2], [0, 2, 3]], col, .06);
+  }
+  /* diente: tetraedro; dir = -1 cuelga, +1 sube */
+  function diente(m, x, y, z, w, len, dir) {
+    var sx = x < 0 ? 1 : -1;
+    solido(m, [[x, y, z - w], [x, y, z + w], [x + sx * w * 1.2, y, z], [x, y + dir * len, z]], [[0, 1, 2], [0, 1, 3], [1, 2, 3], [2, 0, 3]], K.diente, .03);
+  }
+  /* pano colgante con punta abajo (pentagono con grosor) */
+  function pano(m, w, yT, yB, punta, z, gr, col, tf) {
+    var F = [[-w, yT, z + gr], [w, yT, z + gr], [w, yB, z + gr], [0, yB - punta, z + gr], [-w, yB, z + gr]], B = F.map(function (p) { return [p[0], p[1], z]; }), P = F.concat(B);
+    if (tf) P = P.map(tf);
+    solido(m, P, [[0, 1, 2], [0, 2, 4], [2, 3, 4], [5, 6, 7], [5, 7, 9], [7, 8, 9], [1, 6, 7], [1, 7, 2], [2, 7, 8], [2, 8, 3], [3, 8, 9], [3, 9, 4], [4, 9, 5], [4, 5, 0], [0, 5, 6], [0, 6, 1]], col, .05);
+  }
+  /* seccion vertical (plano XY) para lofts que avanzan hacia +Z */
+  function sec(z, yB, yM, yT, wB, wM, wT) { return [[wB, yB, z], [wM, yM, z], [wT, yT, z], [-wT, yT, z], [-wM, yM, z], [-wB, yB, z]]; }
+  /* fila de puas sobre el lomo de un camino */
+  function cresta(m, pts, rad, col, desde) {
+    for (var k = desde || 0; k < pts.length; k++) {
+      var r = rad[k]; if (!r) continue;
+      var d = nor(res(pts[Math.min(pts.length - 1, k + 1)], pts[Math.max(0, k - 1)])), v = nor(res([0, 1, 0], esc(d, pto([0, 1, 0], d)))), u = cruz(d, v);
+      pua(m, sum(pts[k], esc(v, r * .72)), sum(esc(v, .16 + r * .75), esc(d, .10)), esc(u, .05 + r * .22), esc(d, .08 + r * .5), col);
+    }
+  }
+  /* placa de hombrera: estrella puntiaguda que sube a una cima */
+  function placa(m, sg, cx, cy, rx, rz, tilt, alto, c1, c2) {
+    var rot = sg * PI / 2, tf = girar([cx, cy, 0], 0, 0, -sg * tilt);
+    var base = ani(10, cx, cy, 0, rx, rz, rot).map(function (p, i) { return i % 2 ? p : [cx + (p[0] - cx) * 1.34, cy - .05, p[2] * 1.34]; });
+    var cima = ani(10, cx - sg * .10, cy + alto, 0, rx * .30, rz * .30, rot);
+    loft(m, [base.map(tf), cima.map(tf)], function (t, s) { return s % 2 ? c1 : c2; }, { tapaIni: K.cueroOsc, tapaFin: c2, jit: .07 });
+  }
+
+  /* =================================================================== */
+  function crearReptil(opts) {
+    opts = opts || {};
+    L.semilla(20261216);
+    var altura = opts.altura || 2, P = {}, orden = [];
+    function parte(nombre, padre, pivote) { orden.push(nombre); return (P[nombre] = { nombre: nombre, padre: padre, pivote: pivote, t: [], c: [] }); }
+    var faldon = parte('faldon', 'raiz', [0, 3.4, 0]);
+    var torso = parte('torso', 'raiz', [0, 3.4, 0]);
+    var cabeza = parte('cabeza', 'torso', [0, 5.7, .15]);
+    var mandibula = parte('mandibula', 'cabeza', [0, 5.72, .2]);
+    var brazoIzq = parte('brazoIzq', 'torso', [1.05, 4.85, 0]);
+    var brazoDer = parte('brazoDer', 'torso', [-1.05, 4.85, 0]);
+    var anteIzq = parte('anteIzq', 'brazoIzq', [1.3, 3.78, 0]);
+    var anteDer = parte('anteDer', 'brazoDer', [-1.3, 3.78, 0]);
+    var piernaIzq = parte('piernaIzq', 'raiz', [.48, 3.2, 0]);
+    var piernaDer = parte('piernaDer', 'raiz', [-.48, 3.2, 0]);
+    var pieIzq = parte('pieIzq', 'piernaIzq', [.62, 1.85, .25]);
+    var pieDer = parte('pieDer', 'piernaDer', [-.62, 1.85, .25]);
+    var cola = parte('cola', 'raiz', [0, 3.1, -.4]);
+    var cola2 = parte('cola2', 'cola', [0, 1.05, -1.75]);
+    var r8 = PI / 8, sg;
+
+    /* ---------------- FALDON: pelvis, pano central terracota y panos laterales ---------------- */
+    (function () {
+      loft(faldon, [ani(8, 0, 2.7, 0, .55, .42, r8), ani(8, 0, 3.0, 0, .72, .52, r8), ani(8, 0, 3.45, 0, .72, .50, r8)], K.pelvis, { tapaIni: 1, tapaFin: 1 });
+      var tfF = girar([0, 3.4, .5], -.13, 0, 0);
+      pano(faldon, .37, 3.4, 2.05, .32, .5, .10, K.rojo, tfF);
+      pano(faldon, .17, 3.4, 2.22, .22, .6, .035, K.rojoC, tfF);
+      caja(faldon, -.37, .37, 2.42, 2.56, .59, .625, K.rojoOsc, tfF);
+      [1, -1].forEach(function (s) {
+        var a = girar([0, 3.4, .74], -.10, 0, 0), b = girar([0, 0, 0], 0, s * PI / 2, 0), c = girar([0, 3.4, .66], -.10, 0, 0), d = girar([0, 0, 0], 0, s * 2.05, 0);
+        pano(faldon, .30, 3.4, 2.40, .22, .74, .07, K.rojoOsc, function (p) { return b(a(p)); });
+        pano(faldon, .13, 3.4, 2.62, .14, .81, .03, K.cueroB, function (p) { return b(a(p)); });
+        pano(faldon, .22, 3.4, 2.55, .2, .66, .07, K.cuero, function (p) { return d(c(p)); });
+      });
+    })();
+
+    /* ---------------- TORSO: tronco, cuello, peto, correas, cinturon, hombreras, cresta ---------------- */
+    (function () {
+      var m = torso;
+      loft(m, [ani(8, 0, 3.25, 0, .70, [.50, .48], r8), ani(8, 0, 3.6, 0, .72, [.52, .50], r8), ani(8, 0, 4.2, 0, .84, [.57, .53], r8), ani(8, 0, 4.8, 0, .96, [.61, .57], r8), ani(8, 0, 5.15, 0, .86, [.53, .55], r8), ani(8, 0, 5.4, 0, .52, [.42, .46], r8)],
+        function (t, s) {
+          var fr = s === 7, fl = s === 0 || s === 6, lado = s === 1 || s === 5;
+          if (t <= 1) return fr ? K.peto : fl ? K.petoB : lado ? K.cueroOsc : K.verdeB;
+          if (t === 2) return fr ? K.crema : fl ? K.peto : lado ? K.verde : K.verdeB;
+          return fr ? K.crema : fl ? K.cremaB : lado ? K.verde : K.verdeB;
+        }, { tapaIni: 1, tapaFin: 1 });
+      /* cuello grueso, garganta crema */
+      loft(m, [ani(8, 0, 5.3, .0, .50, .47, r8), ani(8, 0, 5.6, .10, .44, .43, r8), ani(8, 0, 5.88, .2, .38, .38, r8)],
+        function (t, s) { return s === 7 ? K.crema : (s === 0 || s === 6) ? K.cremaB : K.verde; }, { tapaFin: 1 });
+      /* correas cruzadas */
+      camino(m, [[-.62, 5.0, .43], [0, 4.35, .575], [.6, 3.7, .48]], [[.10, .05], [.10, .05], [.10, .05]], 4, [0, 0, 1], K.cuero, { rot: PI / 4, tapaIni: 1, tapaFin: 1 });
+      camino(m, [[.62, 5.0, .43], [0, 4.35, .61], [-.6, 3.7, .48]], [[.10, .05], [.10, .05], [.10, .05]], 4, [0, 0, 1], K.cueroB, { rot: PI / 4, tapaIni: 1, tapaFin: 1 });
+      caja(m, -.09, .09, 4.26, 4.44, .62, .68, K.bronce);
+      /* cinturon, hebilla y herramientas */
+      loft(m, [ani(8, 0, 3.36, 0, .80, .58, r8), ani(8, 0, 3.66, 0, .80, .58, r8)], K.cuero, { tapaIni: K.cueroOsc, tapaFin: K.cueroOsc });
+      caja(m, -.16, .16, 3.39, 3.64, .5, .60, K.acero);
+      caja(m, -.08, .08, 3.45, 3.58, .58, .615, K.cueroOsc);
+      caja(m, .46, .76, 2.98, 3.40, .22, .50, K.cueroB);
+      caja(m, .45, .77, 3.24, 3.42, .48, .54, K.cuero);
+      caja(m, -.60, -.52, 2.78, 3.42, .47, .54, K.acero);
+      caja(m, -.68, -.44, 2.62, 2.80, .47, .54, K.aceroB);
+      caja(m, .28, .34, 2.85, 3.40, .52, .58, K.bronce);
+      caja(m, .25, .37, 2.62, 2.87, .52, .58, K.acero);
+      caja(m, -.62, -.30, 3.0, 3.38, -.60, -.42, K.cueroB);
+      /* hombreras (las dos placas altas van con el torso; la baja acompana al brazo) */
+      [1, -1].forEach(function (s) {
+        placa(m, s, s * .80, 5.06, .50, .56, .30, .32, K.cuero, K.cueroB);
+        placa(m, s, s * 1.06, 4.86, .52, .64, .55, .28, K.cueroOsc, K.cuero);
+      });
+      /* cresta de puas por el lomo y la nuca */
+      [[4.0, -.44], [4.5, -.48], [5.0, -.50], [5.42, -.42]].forEach(function (q) {
+        pua(m, [0, q[0], q[1]], [0, .24, -.40], [.09, 0, 0], [0, .17, .04], K.cresta);
+      });
+    })();
+
+    /* ---------------- CABEZA: craneo, hocico largo, ceno, ojos, dientes, cresta ---------------- */
+    (function () {
+      var m = cabeza;
+      loft(m, [sec(-.30, 5.62, 5.90, 6.06, .28, .40, .22), sec(.10, 5.60, 5.92, 6.24, .40, .50, .30), sec(.42, 5.72, 5.98, 6.28, .40, .48, .30), sec(.62, 5.76, 5.95, 6.08, .36, .40, .24),
+        sec(1.15, 5.78, 5.93, 6.03, .28, .31, .18), sec(1.50, 5.80, 5.93, 6.03, .22, .25, .15), sec(1.63, 5.84, 5.93, 5.98, .12, .14, .08)],
+        function (t, s) {
+          if (s === 5) return t >= 2 ? K.boca : K.verdeB;
+          if (s === 2) return K.verdeC;
+          return (s === 1 || s === 3) ? K.verde : K.verdeB;
+        }, { tapaIni: 1, tapaFin: 1 });
+      for (sg = -1; sg <= 1; sg += 2) {
+        caja(m, sg < 0 ? -.43 : .30, sg < 0 ? -.30 : .43, 5.99, 6.09, .42, .56, K.ojo, null, .02);
+        caja(m, sg < 0 ? -.47 : .18, sg < 0 ? -.18 : .47, 6.09, 6.21, .30, .64, K.verdeOsc, girar([sg * .32, 6.15, .47], .12, 0, sg * .28));
+        /* dientes de arriba */
+        [[.78, .335], [.98, .305], [1.18, .275], [1.36, .24], [1.52, .21]].forEach(function (q) { diente(m, sg * (q[1] - .005), 5.80, q[0], .055, .15, -1); });
+        diente(m, sg * .08, 5.85, 1.60, .045, .13, -1);
+        /* puas laterales de la coronilla */
+        pua(m, [sg * .22, 6.16, .02], [sg * .10, .22, -.12], [.06, 0, 0], [0, 0, .12], K.cresta);
+      }
+      pua(m, [0, 6.22, .22], [0, .28, -.10], [.07, 0, 0], [0, 0, .17], K.cresta);
+      pua(m, [0, 6.14, -.10], [0, .30, -.20], [.07, 0, 0], [0, 0, .17], K.cresta);
+      pua(m, [0, 5.96, -.30], [0, .22, -.32], [.07, 0, 0], [0, .12, .08], K.cresta);
+      /* fosas nasales */
+      caja(m, -.13, -.05, 6.01, 6.06, 1.38, 1.5, K.verdeOsc);
+      caja(m, .05, .13, 6.01, 6.06, 1.38, 1.5, K.verdeOsc);
+    })();
+
+    /* ---------------- MANDIBULA ---------------- */
+    (function () {
+      var m = mandibula;
+      loft(m, [sec(.10, 5.45, 5.58, 5.71, .30, .38, .34), sec(.60, 5.52, 5.62, 5.72, .26, .31, .28), sec(1.15, 5.58, 5.66, 5.74, .19, .23, .21), sec(1.52, 5.65, 5.71, 5.76, .12, .16, .14)],
+        function (t, s) { return s === 2 ? K.boca : s === 5 ? K.crema : (s === 1 || s === 3) ? K.verde : K.cremaB; }, { tapaIni: K.verdeB, tapaFin: K.verde });
+      for (sg = -1; sg <= 1; sg += 2) {
+        [[.88, .215], [1.08, .19], [1.28, .16], [1.44, .13]].forEach(function (q) { diente(m, sg * q[1], 5.72, q[0], .05, .14, 1); });
+      }
+    })();
+
+    /* ---------------- BRAZOS: brazo verde, placa baja de la hombrera, brazal con remaches, puno con garras ---------------- */
+    function brazo(m, an, s) {
+      var S = [s * 1.05, 4.9, 0], E = [s * 1.3, 3.78, 0], W = [s * 1.4, 2.95, .12], H = [s * 1.43, 2.70, .17], k;
+      camino(m, [mez(S, E, .12), mez(S, E, .45), E], [.22, .285, .26], 6, [0, 0, 1], function (t) { return t ? K.verde : K.cueroOsc; }, { tapaIni: 1, tapaFin: 1 });
+      camino(m, [mez(S, E, .58), mez(S, E, .74)], [.305, .295], 6, [0, 0, 1], K.cuero, { tapaIni: K.cueroOsc, tapaFin: K.cueroOsc });
+      placa(m, s, s * 1.20, 4.56, .43, .58, .85, .26, K.cuero, K.cueroB);
+      /* antebrazo */
+      camino(an, [sum(E, [0, .10, 0]), W], [.25, .21], 6, [0, 0, 1], K.verdeB, { tapaIni: 1, tapaFin: 1 });
+      camino(an, [mez(E, W, .16), mez(E, W, .55), mez(E, W, .94)], [.30, .30, .275], 6, [0, 0, 1], function (t) { return t ? K.cuero : K.cueroB; }, { tapaIni: K.cueroOsc, tapaFin: K.cueroOsc });
+      for (k = 0; k < 3; k++) {
+        var q = mez(E, W, .28 + k * .27);
+        caja(an, q[0] + (s > 0 ? .24 : -.34), q[0] + (s > 0 ? .34 : -.24), q[1] - .05, q[1] + .05, q[2] - .05, q[2] + .05, K.acero);
+        caja(an, q[0] - .05, q[0] + .05, q[1] - .05, q[1] + .05, q[2] + .22, q[2] + .32, K.acero);
+      }
+      pua(an, [E[0], E[1] + .02, -.18], [0, .14, -.36], [.07, 0, 0], [0, .15, 0], K.cresta);
+      /* muneca, puno y garras */
+      camino(an, [mez(E, W, .85), H], [.215, .20], 6, [0, 0, 1], K.verdeB, { tapaIni: 1, tapaFin: 1 });
+      caja(an, H[0] - .18, H[0] + .18, H[1] - .22, H[1] + .2, H[2] - .2, H[2] + .2, K.verde);
+      for (k = -1; k <= 1; k++) pua(an, [H[0] + k * .11, H[1] - .2, H[2] + .08], [0, -.2, .1], [.05, 0, 0], [0, 0, .07], K.garra);
+      return H;
+    }
+    brazo(brazoIzq, anteIzq, 1);
+    (function () {
+      /* espadon ancho en la mano derecha, en diagonal hacia abajo y adelante */
+      var H = brazo(brazoDer, anteDer, -1), m = anteDer, d = nor([.35, -.55, .76]), v = nor(res([0, 1, 0], esc(d, pto([0, 1, 0], d)))), u = cruz(d, v);
+      function a(k) { return sum(H, esc(d, k)); }
+      camino(m, [a(-.62), a(.30)], [.06, .06], 4, [0, 1, 0], K.cueroOsc, { tapaIni: 1, tapaFin: 1 });
+      camino(m, [a(-.76), a(-.60)], [.10, .10], 4, [0, 1, 0], K.bronce, { tapaIni: 1, tapaFin: 1 });
+      camino(m, [sum(a(.36), esc(u, -.40)), sum(a(.36), esc(u, .40))], [[.075, .075], [.075, .075]], 4, d, K.bronce, { tapaIni: 1, tapaFin: 1 });
+      camino(m, [a(.40), a(.70), a(2.55), a(3.0)], [[.21, .05], [.25, .055], [.20, .045], 0], 4, [0, 1, 0],
+        function (t, s) { return s === 0 ? K.acero : s === 3 ? K.aceroB : K.aceroOsc; }, { tapaIni: K.aceroOsc, jit: .03 });
+    })();
+
+    /* ---------------- PIERNAS: muslo, rodillera, canilla vendada, pata con garras ---------------- */
+    function pierna(m, pie, s) {
+      var Hp = [s * .48, 3.3, 0], Kn = [s * .62, 1.85, .25], An = [s * .68, .58, -.10], cx = s * .70, k;
+      camino(m, [Hp, mez(Hp, Kn, .5), Kn], [.39, .35, .28], 6, [0, 0, 1], function (t) { return t ? K.verdeB : K.verde; }, { tapaIni: 1, tapaFin: 1 });
+      pua(m, [Kn[0], Kn[1] + .02, Kn[2] + .20], [0, .12, .30], [.24, 0, 0], [0, .32, 0], K.cuero);
+      camino(pie, [sum(Kn, [0, .06, -.02]), mez(Kn, An, .36), mez(Kn, An, .70), An], [.27, .26, .22, .19], 6, [0, 0, 1], function (t) { return t === 1 ? K.cueroB : t ? K.cueroOsc : K.cuero; }, { tapaIni: 1, tapaFin: 1 });
+      loft(pie, [rec(cx - .31, cx + .31, 0, -.36, .60), rec(cx - .29, cx + .29, .22, -.34, .56), rec(cx - .2, cx + .2, .64, -.32, .12)], function (t) { return t ? K.verde : K.verdeB; }, { tapaIni: 1, tapaFin: 1 });
+      for (k = -1; k <= 1; k++) pua(pie, [cx + k * .2, .11, .56], [k * .04, -.03, .32], [.085, 0, 0], [0, .10, 0], K.garra);
+      pua(pie, [cx, .12, -.32], [0, .0, -.2], [.08, 0, 0], [0, .10, 0], K.garra);
+    }
+    pierna(piernaIzq, pieIzq, 1); pierna(piernaDer, pieDer, -1);
+
+    /* ---------------- COLA: gruesa, cae por atras y se curva hacia un lado ---------------- */
+    (function () {
+      var A = [[0, 3.1, -.30], [0, 2.7, -.85], [0, 2.2, -1.25], [0, 1.6, -1.55], [0, 1.05, -1.75]], rA = [.48, .45, .40, .34, .29];
+      var B = [[0, 1.17, -1.71], [.08, .62, -1.98], [.35, .36, -2.25], [.78, .32, -2.40], [1.15, .50, -2.30], [1.36, .86, -2.10]], rB = [.29, .25, .20, .16, .11, 0];
+      function col(t, s) { return (s === 2 || s === 3) ? K.verdeOsc : (t % 2 ? K.verde : K.verdeB); }
+      camino(cola, A, rA, 6, [0, 1, 0], col, { tapaIni: 1, tapaFin: 1 });
+      camino(cola2, B, rB, 6, [0, 1, 0], col, { tapaIni: 1 });
+      cresta(cola, A, rA, K.cresta, 1);
+      cresta(cola2, B, rB, K.cresta, 1);
+    })();
+
+    return L.empaquetar(P, orden, altura, ALTO_REF);
+  }
+
+  /* =================================================================== */
+  function poseReptil(nombre, t) {
+    t = t || 0;
+    var S = Math.sin, o = { raiz: {}, faldon: {}, torso: {}, cabeza: {}, mandibula: {}, brazoIzq: {}, brazoDer: {}, anteIzq: {}, anteDer: {}, piernaIzq: {}, piernaDer: {}, pieIzq: {}, pieDer: {}, cola: {}, cola2: {} };
+    if (nombre === 'caminar') {
+      var f = t * TAU * 1.5, s = S(f);
+      o.raiz = { dy: .008 * Math.cos(2 * f) };
+      o.piernaIzq = { rx: -.05 - .24 * s }; o.piernaDer = { rx: -.05 + .24 * s };
+      o.pieIzq = { rx: .08 + .10 * s }; o.pieDer = { rx: .08 - .10 * s };
+      o.brazoIzq = { rx: .30 * s, rz: .04 }; o.brazoDer = { rx: -.16 * s, rz: -.04 };
+      o.anteIzq = { rx: -.30 + .18 * s }; o.anteDer = { rx: -.12 - .08 * s };
+      o.torso = { rx: .06, ry: .06 * s, rz: .015 * S(f + 1) };
+      o.cabeza = { rx: -.04, ry: -.05 * s };
+      o.mandibula = { rx: .04 };
+      o.faldon = { rx: .03, rz: .02 * s };
+      o.cola = { ry: -.14 * s, rx: .03 }; o.cola2 = { ry: -.20 * S(f - .8) };
+    } else if (nombre === 'atacar') {
+      var p = (t / 1.1) % 1; if (p < 0) p += 1;
+      /* 0-.28 se echa atras y toma aire · .28-.42 se lanza y ruge · .42-.62 sostiene el rugido · .62-1 vuelve */
+      var atr = clave(p, [[0, 0], [.28, 1], [.42, 0]]);
+      var gol = clave(p, [[0, 0], [.28, 0], [.42, 1], [.62, 1], [1, 0]]);
+      var tiembla = gol * .03 * S(p * 110);
+      o.raiz = { dy: -.02 * gol, dz: -.02 * atr + .04 * gol };
+      o.torso = { rx: -.22 * atr + .34 * gol };
+      o.cabeza = { rx: -.24 * atr - .20 * gol + tiembla };
+      o.mandibula = { rx: clave(p, [[0, 0], [.28, .10], [.42, .72], [.62, .66], [.86, 0], [1, 0]]) };
+      o.brazoIzq = { rz: .10 * atr + .62 * gol, rx: -.15 * atr + .22 * gol };
+      o.brazoDer = { rz: -.10 * atr - .55 * gol, rx: -.10 * atr + .05 * gol };
+      o.anteIzq = { rx: -.35 * atr - .50 * gol }; o.anteDer = { rx: -.20 * atr - .50 * gol };
+      o.piernaIzq = { rx: -.16 * gol + .05 * atr }; o.piernaDer = { rx: .12 * gol + .05 * atr };
+      o.pieIzq = { rx: .06 * gol }; o.pieDer = { rx: .04 * gol };
+      o.faldon = { rx: .06 * gol };
+      o.cola = { rx: .28 * gol, ry: .06 * gol }; o.cola2 = { rx: .16 * gol, ry: -.10 * atr + .12 * gol };
+    } else {
+      var b = S(t * 1.7);
+      o.raiz = { dy: .003 * b };
+      o.torso = { rx: .014 * b };
+      o.cabeza = { rx: .02 * S(t * 1.7 - .9), ry: .06 * S(t * .6) };
+      o.mandibula = { rx: .03 + .03 * S(t * 1.7 - .4) };
+      o.brazoIzq = { rz: .03 + .02 * b, rx: .03 * S(t * 1.7 - .5) }; o.brazoDer = { rz: -.03 - .02 * b, rx: .02 * S(t * 1.7 - .8) };
+      o.anteIzq = { rx: -.14 }; o.anteDer = { rx: -.06 };
+      o.faldon = { rz: .006 * S(t * .85) };
+      o.cola = { ry: .05 * S(t * .9) }; o.cola2 = { ry: .10 * S(t * .9 - .7) };
+    }
+    return o;
+  }
+
+  G.crearReptil = crearReptil;
+  G.poseReptil = poseReptil;
+})(typeof window !== 'undefined' ? window : this);
+</script>
 <!--/MODELOS3D-->
 <script>
 'use strict';
@@ -472,7 +1289,7 @@ const COLS=[{x0:1050,y0:-3000,x1:1350,y1:550},{x0:1850,y0:1250,x1:2150,y1:5000},
 const TORRES=[{x:230,y:900,r:90,c:'#4aa8ff'},{x:2970,y:900,r:90,c:'#ff5a5a'}];
 const ARBUSTOS=[[600,400,380,130],[2250,400,380,130],[1420,1280,360,130]];
 const TIPOS={
-  linea:  {n:'Ballestera', a:'Virote',       k:'linea',cast:.625,rango:1300,w:120,v:2200,cd:5,dmg:90, c:'#ffb347',banda:[.55,.85]},
+  linea:  {n:'Arquera',    a:'Flecha',       k:'linea',cast:.625,rango:1300,w:120,v:2200,cd:5,dmg:90, c:'#ffb347',banda:[.55,.85]},
   cartas: {n:'Tahúr',      a:'Tres cartas',  k:'linea',cast:.25, rango:1450,w:80, v:1000,cd:5,dmg:60, c:'#ffe45c',banda:[.55,.85],abanico:28},
   meteoro:{n:'Astróloga',  a:'Meteoro',      k:'area', cast:.25, ret:.75,rango:1000,r:200,cd:6,dmg:110,c:'#ff7a4d',banda:[.55,.85],lento:1},
   orbe:   {n:'Malabarista',a:'Orbe',         k:'orbe', cast:.25, rango:900, w:160,v:1550,cd:6,dmg:60, c:'#6fd3ff',banda:[.84,.96]},
@@ -1497,7 +2314,10 @@ function figura(u,id,lk,c,k,act){
 /* ---- modelos 3D (personajes3d/*.js) dibujados en vivo con WebGL y la misma camara P3 ---- */
 // tipo -> {crear, pose, alto, rad}: rad = medio ancho del cuadro, en alturas del modelo
 const FICHA3={
-  jugador:{crear:()=>crearMago,pose:()=>poseMago,alto:262,rad:.85}
+  jugador:{crear:()=>crearMago,pose:()=>poseMago,alto:262,rad:.85},
+  linea:{crear:()=>crearElfa,pose:()=>poseElfa,alto:250,rad:.85},
+  cono:{crear:()=>crearReptil,pose:()=>poseReptil,alto:272,rad:1.05},
+  carcelero:{crear:()=>crearCaballero,pose:()=>poseCaballero,alto:250,rad:1.2}
 };
 const LADO=2048,CEL=new Map();let G3=null;
 function iniciar3(){
@@ -1577,7 +2397,7 @@ function unidades3(){
   for(const e of G.en)if(FICHA3[e.tipo])u.push({id:e.id,tipo:e.tipo,o:e,esc:e.jefe?1.5:1,t0:e.cast?e.cast.t0:null,fin:e.cast?e.cast.fin:0,bl:!!e.fl&&G.t-e.fl<.08});
   return u;
 }
-const altoDe=e=>e.jefe?370:240;
+const altoDe=e=>FICHA3[e.tipo]?FICHA3[e.tipo].alto*(e.jefe?1.5:1)+8:e.jefe?370:240;
 function enemigoEn(X,Y){ // enemigo cuyo cuerpo (o base) esta bajo el cursor
   let b=null,m=1e9;
   for(const e of G.en){const p=P3(e.x,e.y),q=P3(e.x,e.y,altoDe(e)*.85),d=distSeg(X,Y,p[0],p[1],q[0],q[1]);if(d<(e.r+12)*p[2]&&d<m){m=d;b=e}}
@@ -1599,7 +2419,7 @@ function cuerpoEnemigo(e){
   figura(e,e.id,LOOK[e.tipo],e.def.c,e.jefe?1.8:1.2,ac);BL=false;
 }
 function rotuloEnemigo(e){
-  const p=P3(e.x,e.y,altoDe(e)),y=Math.max(290,p[1]-16);
+  const p=P3(e.x,e.y,altoDe(e)),y=Math.max(290,p[1]-(FICHA3[e.tipo]?46:16));
   barra(p[0],y,e.jefe?260:140,14,e.vida/e.max,'#ff5252');txtB(e.def.n,p[0],y-28,e.jefe?46:34,e.def.c);
   if(e.marca>G.t)halo(e.x,e.y,90,120,'#7be0ff',.5);
 }
