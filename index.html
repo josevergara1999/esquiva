@@ -2289,7 +2289,7 @@ function asignar(a,c,letra){ // si la tecla ya se usaba, las dos acciones se int
   T[a]=c;if(letra&&letra.length===1&&letra.trim()&&!/^(Numpad|Digit)/.test(c))DATOS.letras[c]=letra.toUpperCase();guardar();return msg;
 }
 const nomAccion=a=>({atk:'Atacar cerca del cursor',parar:'Detenerte',botas:'Activo de las botas',sonido:'Sonido'})[a]||a;
-const BASE=()=>({camp:'mago',teclas:{...TECLAS0},letras:{},rec:[{p:0,o:0},{p:0,o:0},{p:0,o:0}],st:{},dif:0,mudo:false,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:0,dobles:false}});
+const BASE=()=>({cal:'auto',niv:0,camp:'mago',teclas:{...TECLAS0},letras:{},rec:[{p:0,o:0},{p:0,o:0},{p:0,o:0}],st:{},dif:0,mudo:false,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:0,dobles:false}});
 let DATOS=BASE();
 function cargar(){
   try{
@@ -2297,7 +2297,7 @@ function cargar(){
     if(o&&typeof o==='object'){
       const b=BASE();DATOS=Object.assign(b,o);
       if(!Array.isArray(DATOS.rec)||DATOS.rec.length!==3)DATOS.rec=BASE().rec;
-      if(![0,1,2].includes(DATOS.dif))DATOS.dif=0;
+      if(![0,1,2].includes(DATOS.dif))DATOS.dif=0;if(!CALS.includes(DATOS.cal))DATOS.cal='auto';DATOS.niv=clamp(DATOS.niv|0,0,3);
       const p=Object.assign(BASE().prac,DATOS.prac);p.tipos=Array.isArray(p.tipos)?p.tipos.filter(k=>LISTA.includes(k)):[];if(!p.tipos.length)p.tipos=['linea'];
       p.cant=clamp(p.cant|0,1,4);p.equipo=clamp(p.equipo|0,0,2);DATOS.prac=p;
       if(!CAMP[DATOS.camp])DATOS.camp='mago';if(!DATOS.letras||typeof DATOS.letras!=='object')DATOS.letras={};
@@ -2339,8 +2339,40 @@ const FX=[],VIS={sac:0};
 function fx(o){if(sinRender)return;o.t=0;FX.push(o);if(FX.length>300)FX.shift()}
 function chispas(x,y,c,n){if(sinRender)return;for(let i=0;i<n;i++){const a=Math.random()*TAU,v=100+Math.random()*330;fx({k:'p',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:150+Math.random()*420,c,d:.3+Math.random()*.4,r:5+Math.random()*8})}}
 function ajustar(){
-  DPR=Math.min(2,window.devicePixelRatio||1);cv.width=Math.max(1,innerWidth*DPR);cv.height=Math.max(1,innerHeight*DPR);
-  S=Math.min(innerWidth/W,innerHeight/H)||.1;OX=(innerWidth-W*S)/2;OY=(innerHeight-H*S)/2;pintarFondo();
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  S=Math.min(innerWidth/W,innerHeight/H)||.1;OX=(innerWidth-W*S)/2;OY=(innerHeight-H*S)/2;pintarFondo();ORIG={fondo,FIJOS,DPR};escalar();
+}
+/* ---- calidad: menos resolucion cuando el PC no da. En Auto baja sola si los fps caen ---- */
+const ESCALAS=[1,.75,.6,.5],CALS=['auto','alta','media','baja'],NOMCAL={auto:'Auto',alta:'Alta',media:'Media',baja:'Baja'};
+const CAL={niv:0,n:0,s:0,fps:0,ini:0,fijo:false};let ORIG=null;
+function escalar(){ // aplica la escala actual achicando las imagenes ya hechas: rapido, sin volver a dibujar el mapa
+  const base=ORIG.DPR,q=Math.min(1,Math.max(ESCALAS[CAL.niv],900/(innerWidth*base||1)));DPR=base*q;
+  cv.width=Math.max(1,innerWidth*DPR);cv.height=Math.max(1,innerHeight*DPR);CARI.clear();
+  const chico=c=>{if(q===1)return c;const o=document.createElement('canvas');o.width=Math.max(1,Math.round(c.width*q));o.height=Math.max(1,Math.round(c.height*q));const g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,o.width,o.height);return o};
+  fondo=chico(ORIG.fondo);FIJOS=ORIG.FIJOS.map(f=>({...f,c:chico(f.c)}));
+}
+function ponerNivel(n){if(n===CAL.niv)return;CAL.niv=n;if(ORIG)escalar()}
+function ponerCalidad(c){DATOS.cal=c;Object.assign(CAL,{n:0,s:0,ini:0,fijo:false});ponerNivel({auto:0,alta:0,media:1,baja:3}[c]);DATOS.niv=0;guardar()}
+function iniciarCalidad(){CAL.niv=DATOS.cal==='auto'?Math.max(0,DATOS.niv-1):{alta:0,media:1,baja:3}[DATOS.cal]} // en Auto prueba un nivel mejor que la ultima vez
+function medirFps(dt){ // un cuadro de juego; cada 1,5 s decide
+  if(!(dt>0)||dt>=.25)return;CAL.n++;CAL.s+=dt;if(CAL.s<1.5)return;
+  CAL.fps=CAL.n/CAL.s;CAL.n=CAL.s=0;if(DATOS.cal!=='auto'||CAL.fijo||CAL.fps>=48)return;
+  if(!CAL.ini)CAL.ini=CAL.fps;
+  if(CAL.niv<3)ponerNivel(CAL.niv+1);
+  else{CAL.fijo=true;if(CAL.fps<CAL.ini*1.1)ponerNivel(1)} // si achicar no sirvio, lo lento es otra cosa: mejor que se vea bien
+  DATOS.niv=CAL.niv;guardar();
+}
+/* Con calidad reducida, los enemigos de caricatura se redibujan 1 de cada 3 cuadros y el resto se pega su imagen */
+const CARI=new Map();let nCari=0;
+function figuraLigera(e,k,ac){
+  const p=P3(e.x,e.y),z=S*DPR,r=185*k,w=2*r*p[2],a=(370*k*CS+2*r*CC)*p[2],dy=a-r*CC*p[2];let o=CARI.get(e.id);
+  if(!o){if(CARI.size>12)CARI.clear();const c=document.createElement('canvas');o={c,g:c.getContext('2d'),n:-9,q:nCari++%3};CARI.set(e.id,o)}
+  if(o.n<0||((G.n+o.q)%3===0&&o.n!==G.n)||G.n-o.n>3||BL!==o.bl){
+    const W3=Math.ceil(w*z*1.1),H3=Math.ceil(a*z*1.1);if(o.c.width<W3||o.c.height<H3){o.c.width=W3;o.c.height=H3}
+    o.g.setTransform(1,0,0,1,0,0);o.g.clearRect(0,0,o.c.width,o.c.height);o.g.setTransform(z,0,0,z,(w/2-p[0])*z,(dy-p[1])*z);
+    const v=L,d=DTR;L=o.g;DTR=d*3;try{figura(e,e.id,LOOK[e.tipo],e.def.c,k,ac)}finally{L=v;DTR=d}o.n=G.n;o.bl=BL;
+  }
+  cx.drawImage(o.c,p[0]-w/2,p[1]-dy,o.c.width/z,o.c.height/z);
 }
 function rr(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r)}
 
@@ -2928,7 +2960,7 @@ function sueloEnemigo(e,hov){
 function cuerpoEnemigo(e){
   if(pega3(e.id))return;
   BL=!!e.fl&&G.t-e.fl<.08;const ac=e.cast&&G.t<e.cast.fin?clamp((G.t-e.cast.t0)/.15,0,1):0;
-  figura(e,e.id,LOOK[e.tipo],e.def.c,e.jefe?1.8:ESC_CAR,ac);BL=false;
+  const k=e.jefe?1.8:ESC_CAR;if(CAL.niv)figuraLigera(e,k,ac);else figura(e,e.id,LOOK[e.tipo],e.def.c,k,ac);BL=false;
 }
 function rotuloEnemigo(e){
   const p=P3(e.x,e.y,altoDe(e)),y=Math.max(290,p[1]-(FICHA3[e.tipo]||!e.jefe?50:16));
@@ -3059,7 +3091,7 @@ function hud(){
     let y=240;const fs=LISTA.filter(k=>G.prac.tipos.includes(k));panel(60,y,640,fs.length*56+30,.6);
     for(const k of fs){y+=56;const s=G.st[k],n=s.e+s.g;txt(G.dobles?TIPOS[k].n:TIPOS[k].a,90,y-12,38,TIPOS[k].c,'left');txt(n?`${s.e}/${n} · ${Math.round(s.e/n*100)} %`:'—',670,y-12,38,'#fff','right')}
   }
-  txt(`Esc pausa · ${nomTecla(DATOS.teclas.sonido)} sonido`+(mudo?' (silenciado)':''),W-70,1755,36,'#7f95aa','right');
+  txt(`Esc pausa · ${nomTecla(DATOS.teclas.sonido)} sonido`+(mudo?' (silenciado)':'')+(CAL.fps?` · ${Math.round(CAL.fps)} fps`:''),W-70,1755,36,'#7f95aa','right');
 }
 function icono(k,c){
   cx.fillStyle=c;cx.strokeStyle=c;cx.lineWidth=11;cx.lineCap='round';cx.beginPath();
@@ -3171,6 +3203,7 @@ function menu(){
   boton('JUGAR',W/2-420,1010,840,170,()=>{nuevo('olas',DATOS.dif,{camp:DATOS.camp,inicio:true});pant='juego'},{on:true,c:'#1f9d57',z:84});
   boton('Práctica',W/2-420,1210,405,120,()=>pant='practica');boton('Teclas',W/2+15,1210,405,120,()=>{volverA='menu';pant='controles'});
   const r=DATOS.rec[DATOS.dif];txt(r.p?`Récord en ${DIF[DATOS.dif].n}: ${r.p.toLocaleString('es-CL')} puntos · oleada ${r.o}`:'Todavía no tienes récord en esta dificultad',W/2,1410,50,'#ffe28a');
+  boton(`Calidad: ${NOMCAL[DATOS.cal]}`,W/2-420,1550,840,100,()=>ponerCalidad(CALS[(CALS.indexOf(DATOS.cal)+1)%4]));
   if(matchMedia('(any-pointer:fine)').matches)txt('F11 para pantalla completa',W/2,1490,42,'#7f95aa');else txt('Se juega en computador, con mouse y teclado',W/2,1500,64,'#ffcf7a');
 }
 let capt=null,avisoT='',volverA='menu';
@@ -3207,6 +3240,7 @@ function pausa(){
   boton(mudo?'Activar sonido':'Silenciar',W/2-420,800,840,120,()=>{mudo=!mudo;guardar()});
   boton(G.modo==='practica'?'Terminar y ver resultados':'Terminar partida',W/2-420,950,840,120,()=>terminar());
   boton('Teclas',W/2-420,1100,840,120,()=>{volverA='pausa';pant='controles'});
+  boton(`Calidad: ${NOMCAL[DATOS.cal]}`,W/2-420,1250,840,120,()=>ponerCalidad(CALS[(CALS.indexOf(DATOS.cal)+1)%4]));txt('Si el juego va lento, baja la calidad',W/2,1410,40,'#9fb3c8');
   const p=G.p,ks=[...itemsDe(p),p.meta,p.botas].filter(Boolean);
   if(ks.length){panel(2110,400,1030,100+ks.length*96,.9);txt('Tu build',2150,455,46,'#ffe28a','left',700);
     ks.forEach((k,i)=>{const C=CARTAS[k],y=500+i*96,a=k===p.meta;cuadroCarta(k,2150,y,76,1,a?'#8fd0ff':0);txt(C.n+(a?` · ${teFaltan(faltan(p))}`:''),2250,y+20,38,a?'#cfe3f7':'#fff','left',700);txt((a?'Al terminarlo: ':'')+C.v+' '+frase(k),2250,y+60,30,'#b9cbdd','left',500)})}
@@ -3285,7 +3319,7 @@ let ant=0,acum=0;
 function cuadro(ms){
   const dt=Math.min(.25,(ms-ant)/1000||0);ant=ms;
   if(pant==='juego'&&G){
-    acum=Math.min(acum+dt,5*DT);
+    medirFps(dt);acum=Math.min(acum+dt,5*DT);
     while(acum>=DT){
       acum-=DT;
       if(M.der){M.rep+=DT;if(M.rep>=.1){M.rep=0;const o=G.p.orden;if(!(o&&o.am&&!o.tiros&&(G.p.wind||G.t>=G.p.aa-.12)))ordenMover(M.gx,M.gy)}} // sigue caminando mientras recarga y se planta solo para tirar
@@ -3307,7 +3341,7 @@ window.__t={
   jugador(x,y){G.p.x=x;G.p.y=y;G.p.orden=null;G.p.mov=false},
   crear(tipo,x,y){const e=crear(tipo,x,y);e.ia=false;return e},
   disparar(e,x,y){const a=amenaza(e.tipo,e,Math.atan2(y-e.y,x-e.x),G.t,x,y);G.am.push(a);return a},
-  click:clickDer,tecla:pulsar,ataque:ordenAtaque,proy:P3,suelo:aSuelo,enemigoEn,TIPOS,DIF,CARTAS,get HAB(){return HAB},get DATOS(){return DATOS},elegir,repartir,recalc,
+  click:clickDer,tecla:pulsar,ataque:ordenAtaque,proy:P3,suelo:aSuelo,enemigoEn,TIPOS,DIF,CARTAS,get HAB(){return HAB},get DATOS(){return DATOS},CAL,calidad:ponerCalidad,elegir,repartir,recalc,
   pruebas
 };
 function pruebas(){
@@ -3459,6 +3493,12 @@ function pruebas(){
     let gol=0,esq=0,det='';T.iniciar(d,6,77+d,o);G.inmortal=true;G.bot='kite';G.botR=mulberry(5+d);
     for(let i=0;i<60*60*9&&G.ola<=13;i++){const u=G.ultMot;T.paso(1);if(G.ultMot!==u)det+=` ${G.ola}:${G.ultMot.tipo}/${G.ultMot.m}`}
     for(const k of LISTA){gol+=G.st[k].g;esq+=G.st[k].e}ok(gol===0,gol+' golpes:'+det.slice(0,200));ok(esq>15,'pocas '+esq)});
+  P('29 calidad automatica',()=>{const D=DATOS,C={...CAL};DATOS=BASE();const g=f=>{for(let i=0;i<f*1.6;i++)medirFps(1/f)};try{
+    const de0=()=>{Object.assign(CAL,{n:0,s:0,ini:0,fijo:false});ponerNivel(0)};
+    de0();g(60);g(60);ok(CAL.niv===0,'bajo sin necesidad');g(30);ok(CAL.niv===1&&DPR<ORIG.DPR,'no bajo');g(60);g(60);ok(CAL.niv===1,'siguio bajando');
+    de0();for(let i=0;i<9;i++)g(20);ok(CAL.niv===1&&CAL.fijo,'si no sirve vuelve a 1: '+CAL.niv);de0();g(20);g(25);g(35);g(40);ok(CAL.niv===3&&CAL.fijo,'se queda en 3');
+    DATOS.cal='alta';de0();g(10);ok(CAL.niv===0,'alta no se toca');const n=FIJOS.length;ponerNivel(3);ok(FIJOS.length===n&&cv.width<=Math.max(900,innerWidth*ORIG.DPR*.5)+1,'escala')
+  }finally{DATOS=D;ponerNivel(C.niv);Object.assign(CAL,C);guardar()}});
   P('28 teclas',()=>{const D=DATOS;DATOS=BASE();const g=guardar;try{
     ok(asignar('atk','Space',' ')===''&&DATOS.teclas.atk==='Space','asignar');ok(/Q/.test(asignar('W','KeyQ','q'))&&DATOS.teclas.Q==='KeyW'&&DATOS.teclas.W==='KeyQ','intercambio');ok(asignar('R','F11')&&DATOS.teclas.R==='KeyR','vedada');asignar('F','Semicolon','ñ');ok(nomTecla('Semicolon')==='Ñ','letra');ok(new Set(Object.values(DATOS.teclas)).size===10,'repetidas')}finally{DATOS=D;guardar()}});
   P('29 guardado antiguo',()=>{const D=DATOS,v=localStorage.getItem('esquiva.v1');try{localStorage.setItem('esquiva.v1',JSON.stringify({rec:[{p:5,o:2},{p:0,o:0},{p:0,o:0}],st:{},dif:1,mudo:false,prac:{tipos:['raiz'],cant:2,vidaInf:true,invul:false}}));cargar();
@@ -3472,7 +3512,7 @@ function pruebas(){
 }
 
 /* ============ ARRANQUE ============ */
-cargar();ajustar();entrada();
+cargar();iniciarCalidad();ajustar();entrada();
 if(new URLSearchParams(location.search).has('test')){pruebas();G=null}
 requestAnimationFrame(cuadro);
 </script>
