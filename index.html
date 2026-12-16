@@ -4128,8 +4128,10 @@ function online(){
     for(let i=0;i<5;i++){const x=W/2-390+i*160;panel(x,700,140,170,.9);txt(RED.cod[i]||(i===RED.cod.length&&q%1000<500?'_':''),x+70,790,100,'#ffe28a','center',800)}
     boton('Entrar',W/2-420,920,840,140,()=>{if(RED.cod.length===5)conectar(false,RED.cod);else RED.msg='El código tiene 5 letras o números'},{on:RED.cod.length===5,z:64});
     txt(RED.msg,W/2,1140,50,'#ff9d8a');
-  }else if(e==='creando'||e==='uniendo')txt((e==='creando'?'Creando la sala':'Entrando a la sala '+RED.cod)+'.'.repeat(1+Math.floor(q/400)%3),W/2,640,70,'#cfe3f7');if(e==='uniendo'&&RED.rel)txt('La conexión directa no salió, probando por el servidor de respaldo',W/2,750,46,'#ffe28a');
-  else{
+  }else if(e==='creando'||e==='uniendo'){
+    txt((e==='creando'?'Creando la sala':'Entrando a la sala '+RED.cod)+'.'.repeat(1+Math.floor(q/400)%3),W/2,640,70,'#cfe3f7');
+    if(e==='uniendo'&&RED.rel)txt('La conexión directa no salió, probando por el servidor de respaldo',W/2,750,46,'#ffe28a');
+  }else{
     if(e==='sala'){txt('Pásale este código',W/2,290,50,'#9fb3c8');txt(RED.cod.split('').join(' '),W/2,420,180,'#ffe28a','center',800);boton(q-RED.copiado<2000?'¡Copiado!':'Copiar link para enviarlo',W/2-420,540,840,120,copiarLink,{z:52});txt(RED.msg||'Esperando que entre'+'.'.repeat(1+Math.floor(q/400)%3),W/2,735,46,'#cfe3f7')}
     else{
       txt('¡Conectados!',W/2,300,80,'#9dffb8','center',800);txt(RED.rtt?`Demora de la conexión: ${Math.round(RED.rtt)} ms${RED.con&&RED.con.relevo?' (por servidor de respaldo)':''}`:'',W/2,390,44,'#9fb3c8');
