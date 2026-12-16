@@ -4026,7 +4026,8 @@ function salirRed(){
 }
 /* Respaldo: si la red de uno bloquea la conexion directa, las ordenes pasan por un servidor MQTT publico (websocket, sin cuenta).
    Solo viajan ordenes del juego. Va numerado y se vuelve a pedir lo que falte, porque la simulacion necesita todas las ordenes. */
-const SERVIDORES=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],TEMA='esquiva-juego/18/';
+// el segundo bota lo que pase de unos 10 mensajes por segundo: solo si el primero no responde, y agrupando mas
+const SERVIDORES=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'],CADA=[25,125],TEMA='esquiva-juego/18/';
 function mqtt(url,oir,alMensaje,alListo){
   const E=new TextEncoder(),D=new TextDecoder();let ws,vivo=true,listo=false,buf=new Uint8Array(0),lat;
   const cad=s=>{const b=E.encode(s);return[b.length>>8,b.length&255,...b]};
@@ -4047,10 +4048,10 @@ function mqtt(url,oir,alMensaje,alListo){
   };abrir();
   return{enviar(tema,o){if(listo)paq(0x30,cad(tema),E.encode(JSON.stringify(o)))},cerrar(){vivo=false;clearInterval(lat);setTimeout(()=>{try{ws.close()}catch(e){}},150)}};
 }
-function canal(red,tema,id){ // se usa igual que una conexion de PeerJS
+function canal(red,tema,id,cada){ // se usa igual que una conexion de PeerJS
   const ev={},di=(k,x)=>(ev[k]||[]).forEach(f=>f(x)),env=new Map(),rec=new Map();let sal=[],sn=0,en=0,tmr=0,tPido=0;
   const c={open:false,relevo:true,id,on(k,f){(ev[k]||=[]).push(f)},
-    send(m){if(!c.open)return;sal.push(m);if(!tmr)tmr=setTimeout(c.vaciar,25)},
+    send(m){if(!c.open)return;sal.push(m);if(!tmr)tmr=setTimeout(c.vaciar,cada)},
     vaciar(){clearTimeout(tmr);tmr=0;if(!sal.length)return;const p={id,s:sn,m:sal};sal=[];env.set(sn,p);env.delete(sn-600);sn++;red.enviar(tema,p)},
     entra(p){
       if(p.fin){if(c.open){c.open=false;di('close')}return}
@@ -4069,19 +4070,20 @@ function relevoHost(cod){ // el que crea la sala escucha en los dos servidores
     if(m.hola){
       if(c&&c.relevo&&c.id===m.id){if(c.srv===i)red.enviar(TEMA+cod+'/'+m.id,{id:m.id,ok:1});return}
       if(c&&c.open)return red.enviar(TEMA+cod+'/'+m.id,{id:m.id,lleno:1});
-      const n=canal(red,TEMA+cod+'/'+m.id,m.id);n.srv=i;enlazar(n);red.enviar(TEMA+cod+'/'+m.id,{id:m.id,ok:1});n.abre();
+      const n=canal(red,TEMA+cod+'/'+m.id,m.id,CADA[i]);n.srv=i;enlazar(n);red.enviar(TEMA+cod+'/'+m.id,{id:m.id,ok:1});n.abre();
     }else if(c&&c.relevo&&c.id===m.id&&c.srv===i)c.entra(m)},()=>{if(RED.rel===yo&&RED.est==='creando')RED.est='sala'});return red});
   const yo={cerrar(){redes.forEach(r=>r.cerrar())}};return yo;
 }
 function relevoInvitado(cod){
   const id=Math.random().toString(36).slice(2,12)+Math.random().toString(36).slice(2,8);let c=null,tmr;
-  const redes=SERVIDORES.map(u=>{const red=mqtt(u,TEMA+cod+'/'+id,m=>{
+  const t0=performance.now(),toca=i=>!i||performance.now()-t0>6000;
+  const redes=SERVIDORES.map((u,i)=>{const red=mqtt(u,TEMA+cod+'/'+id,m=>{
     if(RED.rel!==yo||m.id!==id)return;
     if(m.lleno)return fallo('Esa sala ya está llena');
-    if(m.ok){if(c)return;c=canal(red,TEMA+cod+'/h',id);c.red=red;clearInterval(tmr);enlazar(c);c.abre();redes.forEach(r=>{if(r!==red)r.cerrar()})}
-    else if(c&&c.red===red)c.entra(m)},()=>{if(!c)red.enviar(TEMA+cod+'/h',{id,hola:1})});return red});
+    if(m.ok){if(c)return;c=canal(red,TEMA+cod+'/h',id,CADA[i]);c.red=red;clearInterval(tmr);enlazar(c);c.abre();redes.forEach(r=>{if(r!==red)r.cerrar()})}
+    else if(c&&c.red===red)c.entra(m)},()=>{if(!c&&toca(i))red.enviar(TEMA+cod+'/h',{id,hola:1})});return red});
   const yo={cerrar(){clearInterval(tmr);redes.forEach(r=>r.cerrar())}};
-  tmr=setInterval(()=>redes.forEach(r=>r.enviar(TEMA+cod+'/h',{id,hola:1})),1500);return yo;
+  tmr=setInterval(()=>redes.forEach((r,i)=>{if(toca(i))r.enviar(TEMA+cod+'/h',{id,hola:1})}),1500);return yo;
 }
 const ICE={config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}};
 function porRelevo(){ // la conexion directa no salio: probar por el servidor intermedio
