@@ -2081,7 +2081,11 @@ const TIPOS={
   nucleo:   {de:'meteoro',s:5,a:'Estallido',      k:'area', clip:'rugido',propio:1,cast:.25,ret:.95,rango:700,r:330,dmg:120,c:'#ffb03a',banda:[.3,.7]},
   cruz:     {de:'laser',  s:5,a:'Cruz de fuego',  k:'laser',clip:'invoca',cast:1.0,rango:1700,w:180,dmg:120,c:'#ff7a3a',banda:[.25,.5],abre:[0,90,180,270]},
   equis:    {de:'laser',  s:5,a:'Cruz de fuego',  k:'laser',clip:'invoca',cast:1.0,rango:1700,w:180,dmg:120,c:'#ff4a6a',banda:[.25,.5],abre:[45,135,225,315]},
-  lluvia:   {de:'meteoro',s:5,a:'Fin del mundo',  k:'area', clip:'invoca',cast:.35,ret:1.15,rango:1600,r:190,dmg:110,c:'#ff5a2a',banda:[.25,.5]}
+  lluvia:   {de:'meteoro',s:5,a:'Fin del mundo',  k:'area', clip:'invoca',cast:.35,ret:1.15,rango:1600,r:190,dmg:110,c:'#ff5a2a',banda:[.25,.5]},
+  // s:6 del mapa: maldiciones y elites explosivos
+  fuego:    {de:'meteoro',s:6,a:'Lluvia de fuego',k:'area', clip:'meteoro',cast:.20,ret:1.0,rango:3000,r:185,dmg:80,c:'#ff8a3a',banda:[.25,.5]},
+  cruzado:  {de:'laser',  s:6,a:'Fuego cruzado',  k:'laser',clip:'laser',cast:1.15,rango:3600,w:170,dmg:90,c:'#ff6ad0',banda:[.25,.5]},
+  estalla:  {de:'meteoro',s:6,a:'Explosión',      k:'area', clip:'meteoro',propio:1,cast:.20,ret:.95,rango:700,r:250,dmg:90,c:'#ff9a3c',banda:[.3,.7]}
 };
 const LISTA=Object.keys(TIPOS).filter(k=>!TIPOS[k].de),SEGUNDA={},TERCERA={},ULTI={},DOBLE=13,TRES=21,ULT=31,TOPE=5; // desde que oleada hay 2, 3 y 4 habilidades · TOPE: enemigos a la vez
 for(const k in TIPOS){const q=TIPOS[k].de,e=TIPOS[k].s||2;if(q){if(e<5)[SEGUNDA,TERCERA,ULTI][e-2][q]=k;TIPOS[k].n=TIPOS[q].n}}
@@ -2092,6 +2096,10 @@ const nomHab=k=>nivHab()>2?TIPOS[k].n:dosHab(k)?`${TIPOS[k].a} y ${TIPOS[SEGUNDA
 const JEFES={
   vigia:    {n:'EL VIGÍA',    c:'#ff9d3c',pats:['rafaga','triangulo','laser'],banda:[700,1000]},
   carcelero:{n:'EL CARCELERO',c:'#9b6bff',pats:['gancho','raizmeteoro','cono'],banda:[600,900]},
+  // EL CONCLAVE (40, 60, 80): tres campeones gigantes; cuando cae uno, los otros se enfurecen
+  cono:     {n:'REY COLOSO',       c:'#ff5a7a',trio:1,pats:['cono','giro','hacha','guillotina'],banda:[300,450]},
+  raiz:     {n:'REINA HECHICERA',  c:'#c06bff',trio:1,pats:['raiz','maldito','raiz','grilletes'],banda:[600,900]},
+  laser:    {n:'EMPERATRIZ DE LUZ',c:'#ffe27a',trio:1,pats:['esfera','laser','prision','centella'],banda:[700,1000]},
   caido:    {n:'EL CAÍDO',    c:'#ff3b3b',pats:['combo','cadena','lluvia','combo','vaiven'],banda:[300,600], // fases: lo que hace sobre 66 %, sobre 33 % y al final
     fases:[['combo','cadena','lluvia','combo','vaiven'],['vaiven','combo','cruces','cadena','lluvia'],['fin','combo','vaiven','cruces','cadena','combo']]}
 };
@@ -2313,16 +2321,19 @@ function nuevo(modo,dif,o={}){
   activar(G.js[LOCAL]);
   FX.length=0;animReset();
 }
+const VIDA_C=1;    // EL CONCLAVE: vida de cada uno de los tres, al lado de un jefe normal
 const VIDA_F=1.9;   // EL CAIDO: cuanta vida tiene al lado de un jefe normal
+const VIDA_20=.03,VIDA_30=.03; // v24: lo que sube ademas por oleada desde la 21 y desde la 31, cuando la build ya esta completa
 const VIDA_N=.09,VIDA_T=.03,VIDA_J=.18,DANO_E=.03; // crecimiento por oleada desde la 6; VIDA_T: el de los normales desde la 13, para que la build se imponga
 function crear(tipo,x,y){
   const r=G.rng,lejos=(r()<.5?-1:1)*(60+r()*240),j=tipo.startsWith('J:')?tipo.slice(2):null;
   const inf=G.modo==='olas'?Math.max(0,G.ola-12):0;
-  const f=G.modo==='olas'?Math.max(0,G.ola-5):0,vida=Math.round((j?1500*(1+VIDA_J*f):360*(1+VIDA_N*Math.min(f,7)+VIDA_T*Math.max(0,f-7)))*(G.js.length>1?1.7:1));
+  const f=G.modo==='olas'?Math.max(0,G.ola-5):0,vida=Math.round((j?1500*(1+VIDA_J*f)*(G.modo==='olas'&&G.ola>30?.95:1):360*(1+VIDA_N*Math.min(f,7)+VIDA_T*Math.max(0,f-7)+VIDA_20*Math.max(0,f-15)+VIDA_30*Math.max(0,f-25)))*vidaCoop());
   const e={id:G.sig++,tipo:j||tipo,jefe:!!j,def:j?JEFES[j]:TIPOS[tipo],x:x??SALIDA.x+SALIDA.px*lejos,y:y??SALIDA.y+SALIDA.py*lejos,
     r:j?110:65,ms:j?250:300,vida,max:vida,hab:0,libre:0,listo:G.t+1+r()*1.5,reint:0,fallos:0,lado:r()<.5?-1:1,tLado:0,marca:0,
     ia:true,pat:0,pats:j?[...JEFES[j].pats]:null,habs:!j&&nivHab()>1?nivHab()>2?[tipo,SEGUNDA[tipo],TERCERA[tipo]]:[tipo,SEGUNDA[tipo]]:null,fl:0,ang:Math.PI,stun:0,lF:0,lC:0};
-  if(j==='caido'){e.vida=e.max=Math.round(1500*VIDA_F*(1+VIDA_J*Math.max(25,G.ola-5))*(G.js.length>1?1.7:1));e.fase=0}
+  if(j==='caido'){e.vida=e.max=Math.round(1500*VIDA_F*(1+VIDA_J*Math.max(25,G.ola-5))*vidaCoop()*(G.ola>=50?.55:1));e.fase=0;if(G.ola>=50)e.fz=1.15}
+  else if(j&&JEFES[j].trio)e.vida=e.max=Math.round(1500*VIDA_C*(1+VIDA_J*Math.max(35,G.ola-5))*vidaCoop());
   else if(j&&inf){const otro=JEFES[j==='vigia'?'carcelero':'vigia'].pats;e.pats.push(...otro.slice(0,Math.min(3,Math.floor((G.ola-10)/5))))}
   if(e.habs&&e.id%2)e.hab=1;if(e.habs&&e.habs[2])e.hab=e.id%3;if(!j&&nivHab()>3)e.tUlt=G.t+2.5+r()*5;
   [e.x,e.y]=resolver(e.x,e.y,e.r);
@@ -2332,7 +2343,7 @@ function crear(tipo,x,y){
 /* ============ AMENAZAS: funciones puras del tiempo ============ */
 function amenaza(tipo,e,ang,t0,tx,ty){
   const T=TIPOS[tipo],v=G.D.v,a={id:G.sig++,tipo,T,k:T.k,eid:e.id,quien:e.def.n,jefe:e.jefe,ox:e.x,oy:e.y,ang,t0,golpe:0,min:1e9,
-    reg:false,tOrd:null,ctrl:0,castT:0,muro:false,rango:T.rango};
+    reg:false,tOrd:null,ctrl:0,castT:0,muro:false,rango:T.rango};if(e.fz)a.fz=e.fz;
   const lenta=T.k==='cono'||T.k==='aro'||T.k==='caja'?1/v:1;
   a.tf=t0+T.cast*lenta;
   a.dirs=(T.abre?T.abre.map(d=>d*RAD):T.abanico?[-T.abanico*RAD,0,T.abanico*RAD]:[0]).map(d=>[Math.cos(ang+d),Math.sin(ang+d)]);
@@ -2488,7 +2499,7 @@ function pulsar(h,tx,ty,deBuf){
   if(p.cd[h]>t+1e-9){son('error');return false}
   if(h==='F'){
     if(stun)return false;
-    p.cd.F=t+cdDe('F');p.vida=Math.min(p.max,p.vida+H_.cura);p.curaMS=t+1;son('cura');fx({k:'aro',x:p.x,y:p.y,c:'#7dff9a',r:140,d:.5});return true;
+    p.cd.F=t+cdDe('F');p.vida=Math.min(p.max,p.vida+H_.cura*curaMul());p.curaMS=t+1;son('cura');fx({k:'aro',x:p.x,y:p.y,c:'#7dff9a',r:140,d:.5});return true;
   }
   if(h==='D'){
     if(stun||raiz)return false;
@@ -2549,7 +2560,7 @@ function danar(e,d,k){
     d+=s.onhit;if(s.brk)d+=clamp(e.vida*.03,8,30)*s.brk;
     if(s.kr&&++p.kr>=3){p.kr=0;d+=s.kr;fx({k:'aro',x:e.x,y:e.y,c:'#ffb36b',r:120,d:.3})}
     if(s.sb&&t<p.sb&&t>=p.sbCd){p.sb=0;p.sbCd=t+1.5;d+=CAMP[p.camp].ad*s.sb;fx({k:'aro',x:e.x,y:e.y,c:'#bfe3ff',r:130,d:.35})}
-    if(s.robo)p.vida=Math.min(p.max,p.vida+Math.min(d,e.vida)*s.robo);
+    if(s.robo)p.vida=Math.min(p.max,p.vida+Math.min(d,e.vida)*s.robo*curaMul());
   }
   if(e.marca>t){e.marca=0;d+=140+s.bad;fx({k:'aro',x:e.x,y:e.y,c:'#7be0ff',r:170,d:.4});son('marca')}
   if(k==='Q'){for(const q of 'QWER')p.cd[q]-=1.5;p.tQ=t;G.puntos+=25;son('rebaja')}
@@ -2567,8 +2578,9 @@ function danar(e,d,k){
   if(e.kit){if(e.j===LOCAL){son('golpe');VIS.sac=.18}if(e.vida<=0&&!e.caido){caer(e);son('baja');fx({k:'aro',x:e.x,y:e.y,c:e.def.c,r:200,d:.5})}return}
   if(e.vida<=0&&!e.muerto){
     e.muerto=true;G.bajas++;G.bajasOla++;G.puntos+=e.jefe?600:150;son('baja');chispas(e.x,e.y,e.def.c,26);fx({k:'aro',x:e.x,y:e.y,c:e.def.c,r:200,d:.5});
+    if(e.el==='explosivo')(G.pend||=[]).push({x:e.x,y:e.y,n:e.def.n,lim:G.t+1});if(e.def.trio)enfurecer(e);if(e.el)G.puntos+=150;
     G.am=G.am.filter(a=>a.eid!==e.id||a.tf<=G.t);
-    if(G.modo==='practica'&&(e.jefe||!G.prac.tipos[0].startsWith('J:')))G.reap.push({tipo:e.jefe?'J:'+e.tipo:e.tipo,t:G.t+(e.jefe?4:1.5)});
+    if(G.modo==='practica'&&(e.jefe||!G.prac.tipos[0].startsWith('J:'))){if(!e.def.trio)G.reap.push({tipo:e.jefe?'J:'+e.tipo:e.tipo,t:G.t+(e.jefe?4:1.5)});else if(!G.en.some(q=>q.def.trio&&!q.muerto))for(const tipo of G.prac.tipos)G.reap.push({tipo,t:G.t+4})}
   }
 }
 function pasoJugador(){
@@ -2656,9 +2668,68 @@ function apuntar(e,tipo,extra=0){
   const r=(G.rng()*2-1)*D.ruido*RAD,a=Math.atan2(y-e.y,x-e.x)+r,d=Math.min(T.rango,hyp(x-e.x,y-e.y));
   return {a,x:e.x+Math.cos(a)*d,y:e.y+Math.sin(a)*d};
 }
+/* ============ v24: elites, refuerzos, maldiciones y EL CONCLAVE ============
+   Regla: en solitario y hasta la oleada 13 el estado de la partida es identico al de antes (prueba 35): ningun campo ni azar de mas. */
+const enCoop=()=>G.modo==='olas'&&G.js.length>1,LIM=()=>G&&enCoop()?[10,17,26]:[DOBLE,TRES,ULT]; // desde que oleada hay 2, 3 y 4 habilidades
+const esConclave=n=>n>=40&&n%20===0; // 40, 60, 80... se alterna con EL CAIDO
+const ELITE={blindado:{n:'BLINDADO',c:'#7fb8ff'},veloz:{n:'VELOZ',c:'#6dffe0'},explosivo:{n:'EXPLOSIVO',c:'#ff9a3c'},vampiro:{n:'VAMPIRO',c:'#ff5d7d'}};
+const MALD={
+  fuego:   {n:'LLUVIA DE FUEGO',c:'#ff8a3a',d:'Caen meteoros durante toda la oleada'},
+  cruzado: {n:'FUEGO CRUZADO',  c:'#ff6ad0',d:'Rayos que cruzan todo el mapa'},
+  frenesi: {n:'FRENESÍ',        c:'#6dffe0',d:'Los enemigos corren y disparan más rápido'},
+  blindaje:{n:'BLINDAJE',       c:'#7fb8ff',d:'Todos llevan un escudo que vuelve a salir'},
+  sequia:  {n:'SEQUÍA',         c:'#d8b46a',d:'Curarte sirve menos de la mitad'},
+  horda:   {n:'HORDA',          c:'#c79bff',d:'Llegan dos refuerzos más'},
+  nobleza: {n:'NOCHE DE ÉLITES',c:'#ffd75e',d:'Todos los enemigos son élite'}
+};
+const hayMal=k=>!!G.mal&&G.mal.includes(k);
+const nElites=n=>enCoop()?n<6?0:n<16?1:n<31?2:3:n<14?0:n<41?1:2;
+const nRefuerzos=n=>enCoop()?n<3?0:n<16?1:n<31?2:n<41?3:4:n<24?0:n<41?1:2;
+const nMald=n=>n%5===0?0:n>40?2:n>30?1:enCoop()&&n>=14&&n%4===2?1:0;
+const vidaCoop=()=>G.js.length<2?1:G.modo!=='olas'?1.7:1.7+.4*clamp((G.ola-5)/15,0,1);
+const simExtra=()=>enCoop()?G.ola<10?1:G.ola<24?2:3:G.modo==='olas'&&G.ola>40?1:0;
+const sepMul=()=>G.modo!=='olas'?1:enCoop()&&G.ola>=10?.6:G.ola>30?.7:1;
+const cdMul=e=>(e.el==='veloz'?.75:1)*(hayMal('frenesi')?.75:1)*(enCoop()&&G.ola>=10?.85:1)*(G.modo==='olas'&&G.ola>30?Math.max(.7,1-.01*(G.ola-30)):1);
+const curaMul=()=>hayMal('sequia')?.4:1;
+const danoOla=n=>(1+DANO_E*Math.max(0,n-5)+(n>30?.02*(n-30):0));
+function descanso(p){let q=p.vida&&G.manos.length?.25:.5;if(G.ola>20)q=Math.min(q,.3);if(p.vida&&enCoop()&&G.ola>=10)q*=.7;return q} // cuanto se recupera entre oleadas
+function hacerElite(e,k){e.el=k;e.fz=1.2;e.vida=e.max=Math.round(e.max*1.4);if(k==='veloz')e.ms*=1.25}
+function sacar(l){return l[Math.floor(G.rng()*l.length)]}
+function armarOla(){ // enemigos de la oleada, refuerzos en cola, elites y maldiciones
+  const n=G.ola,jefe=n%5===0;for(const k of ['mal','ref','pend','tF','tC','tMal','topR','tRef'])delete G[k];
+  const m=nMald(n);if(m){const b=Object.keys(MALD);G.mal=[];while(G.mal.length<m)G.mal.push(b.splice(Math.floor(G.rng()*b.length),1)[0]);G.tMal=G.t}
+  const c=composicion(n);let r=esConclave(n)||esFinal(n)&&n>=50?0:nRefuerzos(n);if(jefe)r=Math.floor(r/2);if(hayMal('horda'))r+=2;
+  const els=hayMal('nobleza')?99:jefe?Math.floor(nElites(n)/2):nElites(n),cola=[];for(let i=0;i<r;i++)cola.push({k:sacar(LISTA)});
+  const es=c.map((k,i)=>{const q=c.length===1?0:-300+i*600/(c.length-1);return crear(k,SALIDA.x+SALIDA.px*q,SALIDA.y+SALIDA.py*q)});
+  if(els){const t=[...es.filter(e=>!e.jefe),...cola],ks=Object.keys(ELITE);for(let i=0;i<els&&t.length;i++){const q=t.splice(Math.floor(G.rng()*t.length),1)[0],el=sacar(ks);if(q.def)hacerElite(q,el);else q.el=el}}
+  if(cola.length){G.ref=cola;G.topR=jefe?Math.min(TOPE,c.length+(enCoop()?2:1)):Math.min(TOPE,c.length+(enCoop()?1:0));G.tRef=G.t+2.5}
+  G.totOla=c.length+cola.length;G.reloj=(esFinal(n)||esConclave(n)?240:jefe?90:60)+(jefe&&enCoop()?45:0)+8*cola.length;
+}
+function lanzarAmb(k,x,y,ang,ox,oy,quien){ // amenaza del mapa, sin dueño: tambien tiene que poder esquivarse
+  const a=amenaza(k,{id:0,def:{n:quien},jefe:true,x:ox,y:oy},ang,G.t,x,y),vs=vivos(),pls=[],p=G.p;
+  for(const q of vs){activar(q);const pl=existeEsquiva([a]);if(!pl)break;pls.push(pl)}activar(p);
+  if(pls.length<vs.length)return false;vs.forEach((q,i)=>{q.g_plan=pls[i]});G.am.push(a);return true;
+}
+function pasoAmbiente(){
+  const t=G.t;if(G.modo!=='olas'||G.fase!=='ola')return;
+  if(G.ref&&G.ref.length&&G.en.length<G.topR&&t>=G.tRef){const q=G.ref.shift(),e=crear(q.k);if(q.el)hacerElite(e,q.el);G.tRef=t+.9}
+  if(G.pend){G.pend=G.pend.filter(q=>!lanzarAmb('estalla',q.x,q.y,0,q.x,q.y,q.n)&&t<q.lim);if(!G.pend.length)delete G.pend}
+  for(const e of G.en)if(e.el==='blindado'||!e.jefe&&hayMal('blindaje')){
+    if(e.esc&&t<e.esc.t)continue;
+    if(e.tEsc===undefined||e.tEsc&&t>=e.tEsc){const v=Math.round(e.max*.3);e.esc={v,m:v,t:t+999,c:'#7fb8ff',n:false};e.tEsc=0}else if(!e.tEsc)e.tEsc=t+7;
+  }
+  if(!G.mal||!vivos().length)return;const dos=enCoop(),pri=G.ola>40?.8:1;
+  if(hayMal('fuego')&&t>=(G.tF===undefined?G.tF=t+2:G.tF)){const q=sacar(vivos()),g=G.rng()*TAU,d=G.rng()*170,u=q.mov?200:0,x=q.x+q.mx*u+Math.cos(g)*d,y=q.y+q.my*u+Math.sin(g)*d;G.tF=t+(lanzarAmb('fuego',x,y,0,x+260,y-420,'La maldición')?(dos?1.5:2.2)*pri:.3)}
+  if(hayMal('cruzado')&&t>=(G.tC===undefined?G.tC=t+2.5:G.tC)){const q=sacar(vivos()),g=G.rng()*TAU;G.tC=t+(lanzarAmb('cruzado',q.x,q.y,g,q.x-Math.cos(g)*1700,q.y-Math.sin(g)*1700,'La maldición')?(dos?3.4:4.6)*pri:.3)}
+}
+function enfurecer(m){ // cae uno del Conclave: los que quedan se curan y se enojan
+  const q=G.en.filter(e=>e.def.trio&&!e.muerto&&e!==m);
+  for(const e of q){e.furia=(e.furia||0)+1;e.vida=Math.min(e.max,e.vida+Math.round(e.max*.2));e.ms+=40;e.inv=G.t+1.2;e.pats.push(e.pats[3]);fx({k:'aro',x:e.x,y:e.y,c:'#ff3b3b',r:420,d:.7});fx({k:'txt',x:e.x,y:e.y,h:470,s:q.length>1?'¡FURIA!':'¡FURIA FINAL!',c:'#ff6a4a',d:1.8,z:76})}
+  if(q.length)son('ulti');
+}
 /* ============ v22: terceras, definitivas y EL CAIDO ============
    Todo campo nuevo de un enemigo o de G se crea solo cuando hace falta: hasta la oleada 20 el estado es identico al de antes. */
-const nivHab=()=>G.modo==='practica'?(G.prac.habs||(G.dobles?2:1)):G.modo!=='olas'?1:G.ola>=ULT?4:G.ola>=TRES||G.tres?3:G.ola>=DOBLE?2:1;
+const nivHab=()=>G.modo==='practica'?(G.prac.habs||(G.dobles?2:1)):G.modo!=='olas'?1:G.ola>=LIM()[2]?4:G.ola>=LIM()[1]||G.tres?3:G.ola>=LIM()[0]?2:1;
 const esUlt=e=>e.tUlt!==undefined&&G.t>=e.tUlt&&G.t-(G.tU===undefined?-9:G.tU)>2.5; // las definitivas no se pisan entre ellas
 // el Segador elige por distancia: engancha de lejos, se te viene encima y barre de cerca
 const LEJOS=600,habDe=e=>e.serie?e.serie.k:esUlt(e)?ULTI[e.tipo]:e.tipo==='gancho'?(e.habs&&e.habs[2]&&G.t>=(e.tLin||0)&&G.t>=e.listo?e.habs[2]:hyp(G.p.x-e.x,G.p.y-e.y)>LEJOS?'gancho':'barrido'):e.habs?e.habs[e.hab]:e.tipo;
@@ -2717,7 +2788,7 @@ function tocaLeg(){
   const p=G.p;if(G.modo!=='olas'||G.ola<LEGO[0]||LEGO.filter(n=>n<=G.ola).length<=legsDe(p).length)return null;
   const b=itemsDe(p).filter(k=>!esLeg(p,k)),r=[];while(b.length&&r.length<3)r.push(b.splice(Math.floor(G.rngC()*b.length),1)[0]);return r.length?r:null;
 }
-const avisoOla=n=>n===DOBLE-1?'Ojo: desde ahora cada enemigo tiene 2 habilidades':n===TRES-1&&!G.tres?'Ojo: desde ahora cada enemigo tiene 3 habilidades':esFinal(n+1)?'Prepárate: viene EL CAÍDO':n===ULT-1?'Ojo: ahora cada enemigo tiene 4 habilidades, con definitiva':'';
+const avisoOla=n=>n===LIM()[0]-1?'Ojo: desde ahora cada enemigo tiene 2 habilidades':n===LIM()[1]-1&&!G.tres?'Ojo: desde ahora cada enemigo tiene 3 habilidades':esFinal(n+1)?'Prepárate: viene EL CAÍDO':esConclave(n+1)?'Prepárate: viene EL CÓNCLAVE, tres jefes a la vez':n>30&&n%5===4?'Prepárate: vienen dos jefes juntos':n===LIM()[2]-1?'Ojo: ahora cada enemigo tiene 4 habilidades, con definitiva':n===30?'Desde ahora cada oleada trae una maldición':n===40?'Desde ahora cada oleada trae dos maldiciones':'';
 function candidatas(e){
   const t=G.t,p=G.p,d=hyp(p.x-e.x,p.y-e.y);
   if(!e.jefe){
@@ -2728,6 +2799,7 @@ function candidatas(e){
   }
   const pat=e.pats[e.pat%e.pats.length],uno=(tp,dt=0)=>{const q=apuntar(e,tp,dt);return amenaza(tp,e,q.a,t+dt,q.x,q.y)};
   if(e.def.fases)return candidatasCaido(e,d,uno);
+  if(e.def.trio)return d>TIPOS[pat].rango*.92?null:[uno(pat)];
   if(pat==='rafaga'){
     if(d>1250)return null;
     const q=apuntar(e,'linea'),s=G.rng()<.5?-1:1,g=Math.atan2(170,d);
@@ -2745,9 +2817,9 @@ function lanzar(e,ls){
   e.libre=f+.4;e.cast={t0:G.t,fin:Math.max(...ls.map(a=>a.tf))};e.ang=ls[0].k==='area'?Math.atan2(G.p.y-e.y,G.p.x-e.x):ls[0].ang;
   const inf=G.modo==='olas'?Math.max(0,G.ola-12):0,viv=G.en.length;
   if(e.jefe&&e.def.fases){if(!e.cola&&e.pats[e.pat%e.pats.length]==='fin')anunciar(e,TIPOS.lluvia);if(pasoCola(e))e.listo=e.libre=f+.12;else{e.listo=Math.max(e.libre,G.t+[3,2.6,2.1][e.fase]*G.D.cd);e.pat++}}
-  else if(e.jefe){e.listo=Math.max(e.libre,G.t+3.5*G.D.cd);e.pat++}
+  else if(e.jefe){e.listo=Math.max(e.libre,G.t+3.5*G.D.cd*(e.def.trio?[1.1,.8,.5][Math.min(2,e.furia||0)]:1));e.pat++}
   // con pocos rivales disparan mas seguido para que no haya tiempos muertos
-  else e.listo=G.t+ls[0].T.cd*(e.habs?.8:1)*G.D.cd*Math.max(.6,Math.pow(.97,inf))*(viv<=1?.55:viv===2?.75:1)*(.9+G.rng()*.2);
+  else e.listo=G.t+ls[0].T.cd*(e.habs?.8:1)*G.D.cd*Math.max(.6,Math.pow(.97,inf))*(viv<=1?.55:viv===2?.75:1)*(.9+G.rng()*.2)*cdMul(e);
   if(!e.jefe&&ls[0].tipo==='gancho'){e.tGancho=e.listo;e.listo=Math.max(e.libre,G.t+2)} // el gancho se recarga aparte: puede seguir con el barrido
   if(!e.jefe)G.ultCast=G.t;if(e.habs&&ls[0].T.s!==4)e.hab=(e.hab+1)%e.habs.length;
   if(ls[0].T.s)trasLanzar(e,ls,f);
@@ -2755,7 +2827,8 @@ function lanzar(e,ls){
 }
 function objetivo(e){ // con dos jugadores va por el mas cercano y lo repiensa cada 2 s
   if(G.js.length<2)return G.p;
-  if(e.ob===undefined||G.js[e.ob].caido||G.t>e.tOb){let m=1e9;e.ob=0;e.tOb=G.t+2;for(const q of G.js){const d=hyp(q.x-e.x,q.y-e.y);if(!q.caido&&d<m){m=d;e.ob=q.j}}}
+  if(e.ob===undefined||G.js[e.ob].caido||G.t>e.tOb){let m=1e9;e.ob=0;e.tOb=G.t+2;for(const q of G.js){const d=hyp(q.x-e.x,q.y-e.y);if(!q.caido&&d<m){m=d;e.ob=q.j}}
+    if(enCoop()&&G.ola>=10&&!e.jefe&&e.tipo!=='cono'&&e.tipo!=='gancho'&&!G.js[e.id%2].caido)e.ob=e.id%2} // desde la 10 los de lejos se reparten: nadie queda libre
   return G.js[e.ob];
 }
 function pasoIA(){
@@ -2769,7 +2842,7 @@ function pasoIA(){
     e.cast=null;
     const dx=p.x-e.x,dy=p.y-e.y,d=hyp(dx,dy)||1;e.ang=Math.atan2(dy,dx);
     let lo,hi;
-    if(e.def.fases){const T=TIPOS[patDe(e)];lo=T.banda[0]*T.rango;hi=T.banda[1]*T.rango}
+    if(e.def.fases||e.def.trio){const T=TIPOS[patDe(e)];lo=T.banda[0]*T.rango;hi=T.banda[1]*T.rango}
     else if(e.jefe){[lo,hi]=e.def.banda;if(e.pats[e.pat%e.pats.length]==='cono'){lo=300;hi=440}}
     else{const T=TIPOS[e.tipo==='gancho'&&!esUlt(e)?'barrido':habDe(e)];lo=T.banda[0]*T.rango;hi=T.banda[1]*T.rango}
     if(t>e.tLado){e.tLado=t+1.5+G.rng()*1.5;e.lado=-e.lado}
@@ -2779,16 +2852,16 @@ function pasoIA(){
       if(e.paso){const q=hyp(e.paso[0]-e.x,e.paso[1]-e.y)||1;mx=(e.paso[0]-e.x)/q;my=(e.paso[1]-e.y)/q;if(q<25)e.tR=0}else{mx=dx/d-dy/d*e.lado*.2;my=dy/d+dx/d*e.lado*.2}
     }else if(d<lo){mx=-dx/d;my=-dy/d;my+=e.lado*.5}else{mx=-dy/d*e.lado*.7;my=dx/d*e.lado*.7}
     for(const o of G.en)if(o!==e){const q=hyp(e.x-o.x,e.y-o.y)||1;if(q<200+e.r-65){mx+=(e.x-o.x)/q;my+=(e.y-o.y)/q}}
-    const l=hyp(mx,my)||1,v=e.ms*DT*Math.min(1,l)*(1-lentoE(e,t));
+    const l=hyp(mx,my)||1,v=e.ms*(hayMal('frenesi')?1.2:1)*DT*Math.min(1,l)*(1-lentoE(e,t));
     const ix=e.x+mx/l*v,iy=e.y+my/l*v;[e.x,e.y]=resolver(ix,iy,e.r);
     if(huboMuro&&t>e.tLado-1){e.lado=-e.lado;e.tLado=t+1.5+G.rng()}
     if(t<e.listo||t<e.reint||G.fase!=='ola')continue;
     if(!e.jefe&&TIPOS[habDe(e)].k==='apoyo'){apoyar(e,habDe(e));continue}
     if(e.serie&&t>e.serie.lim){e.serie=null;e.listo=t+1;continue}
     if(!e.jefe&&!e.serie){
-      if(t-G.ultCast<G.D.sep)continue;
+      if(t-G.ultCast<G.D.sep*sepMul())continue;
       let c=0;if(nivHab()>2){const q=new Set();for(const a of G.am)if(!a.jefe&&a.k!=='caja')q.add(a.eid);c=q.size}else for(const a of G.am)if(!a.jefe)c++; // desde 3 habilidades cuenta enemigos, no disparos
-      if(c>=G.D.sim+(G.js.length>1?1:0))continue;
+      if(c>=G.D.sim+simExtra())continue;
     }
     const ls=candidatas(e);
     if(!ls){if(e.def.fases){if(t>e.listo+2.5){e.cola=null;e.pat++;e.listo=t}}else if(e.jefe&&t>e.listo+4){e.pat++;e.listo=t}else if(e.habs&&t>e.listo+2.5){rotar(e);e.listo=t}continue}
@@ -2826,7 +2899,8 @@ function golpear(a,fs){
   let txt=MOT[m][0];
   if(m==='tarde')txt+=` (${Math.max(10,Math.round(((a.tOrd-a.t0)-(t-a.t0-a.nec))*1000))} ms)`;
   G.ultMot={tipo:a.tipo,m,txt,n:a.quien};G.tMot=t;G.racha=0;G.golpesOla++;
-  const dan=Math.round(T.dmg*G.dano);p.vida-=dan;
+  const dan=Math.round(T.dmg*G.dano*(a.fz||1));p.vida-=dan;
+  if(e&&e.el==='vampiro'&&!e.muerto){e.vida=Math.min(e.max,e.vida+Math.round(e.max*.15));fx({k:'txt',x:e.x,y:e.y,h:320,s:'+VIDA',c:'#ff5d7d',d:.9,z:44})}
   if(T.lento)p.lento=Math.max(p.lento,t+T.lento);
   if(T.raiz)p.raiz=Math.max(p.raiz,t+T.raiz);
   if(T.stun){p.stun=Math.max(p.stun,t+T.stun);p.cast=null;cancelarWind(true)}
@@ -2882,7 +2956,9 @@ function pasoAmenazas(){
 /* ============ OLEADAS ============ */
 function composicion(n){
   if(n<=12)return OLAS[n];
-  if(esFinal(n))return ['J:caido'];
+  if(esFinal(n))return n<50?['J:caido']:['J:caido',sacar(LISTA),sacar(LISTA)];
+  if(esConclave(n))return ['J:cono','J:raiz','J:laser'];
+  if(n>30&&n%5===0)return ['J:vigia','J:carcelero'];
   if(n%5===0)return ['J:'+(n%10===5?'vigia':'carcelero'),LISTA[Math.floor(G.rng()*8)]];
   const c=Math.min(TOPE,4+Math.floor((n-12)/2)),b=[...LISTA],r=[];
   while(r.length<c)r.push(b.splice(Math.floor(G.rng()*b.length),1)[0]);
@@ -2923,16 +2999,14 @@ function pasoOla(){
   G.reloj-=DT;
   if(G.fase==='cuenta'){
     if(G.reloj<=0){
-      G.ola++;G.fase='ola';G.golpesOla=0;if(G.ola>=DOBLE){G.dobles=true;if(G.js.some(completa))G.tres=true}
-      const c=composicion(G.ola);c.forEach((k,i)=>{const q=c.length===1?0:-300+i*600/(c.length-1);crear(k,SALIDA.x+SALIDA.px*q,SALIDA.y+SALIDA.py*q)});
-      G.totOla=c.length;G.bajasOla=0;G.dano=1+DANO_E*Math.max(0,G.ola-5);
-      G.reloj=esFinal(G.ola)?240:G.ola%5===0?90:60;G.durOla=G.reloj;
-      if(esFinal(G.ola)){const e=G.en[0];fx({k:'txt',x:e.x,y:e.y,h:200,s:'EL CAÍDO',c:'#ff5a3a',d:2.4,z:110});son('ulti')}
+      G.ola++;G.fase='ola';G.golpesOla=0;if(G.ola>=LIM()[0]){G.dobles=true;if(G.js.some(completa))G.tres=true}
+      G.dano=danoOla(G.ola);armarOla();G.bajasOla=0;G.durOla=G.reloj;
+      if(esFinal(G.ola)||esConclave(G.ola)){const e=G.en[0];fx({k:'txt',x:e.x,y:e.y,h:200,s:esFinal(G.ola)?'EL CAÍDO':'EL CÓNCLAVE',c:'#ff5a3a',d:2.4,z:110});son('ulti')}
     }
-  }else if(!G.en.length||G.reloj<=0){
-    const lim=!G.en.length;
+  }else if(!G.en.length&&!(G.ref&&G.ref.length)||G.reloj<=0){
+    const lim=!G.en.length;delete G.ref;delete G.pend;delete G.mal;
     G.puntos+=200*G.ola+(lim?Math.round(G.reloj*10):0)+(G.golpesOla?0:500);
-    for(const p of G.js){activar(p);repartir();if(p.caido){p.caido=false;p.vida=0;ubicar(p)}p.vida=Math.min(p.max,p.vida+p.max*(p.vida&&G.manos.length?.25:.5))}
+    for(const p of G.js){activar(p);repartir();if(p.caido){p.caido=false;p.vida=0;ubicar(p)}p.vida=Math.min(p.max,p.vida+p.max*descanso(p))}
     G.en=[];G.am=G.am.filter(a=>a.tf<=G.t);
     G.fase='cuenta';G.reloj=3;G.cierre=(lim?'Oleada superada':'Se acabó el tiempo')+(G.golpesOla?'':' · ¡sin golpes! +500');if(avisoOla(G.ola)&&!G.js.some(p=>p.g_manos.length))G.cierre=avisoOla(G.ola);son('ola');
   }
@@ -2971,7 +3045,7 @@ function elegir(i){
     G.premios--;p.piezas[k]=(p.piezas[k]||0)+1;p.cartas[k]=(p.cartas[k]||0)+1;
     if(!faltan(p)){p.cartas[p.meta]=1;const q=PODER[Math.min(5,itemsDe(p).length)];G.aviso=`¡Completaste ${CARTAS[p.meta].n}!`+(q?` Todo tu daño: +${Math.round(q*100)} %`:'');p.meta=null;p.piezas={}}
   }
-  recalc();siguiente();if(m.tipo==='leg'&&!G.manos.length)G.cierre=G.aviso;else if(completa(p)&&!G.manos.length&&G.aviso)G.cierre='¡Build completa!'+(G.modo==='olas'&&G.ola>=DOBLE&&G.ola<TRES-1&&!G.tres?' Ahora los enemigos usan 3 habilidades':'');return true;
+  recalc();siguiente();if(m.tipo==='leg'&&!G.manos.length)G.cierre=G.aviso;else if(completa(p)&&!G.manos.length&&G.aviso)G.cierre='¡Build completa!'+(G.modo==='olas'&&G.ola>=LIM()[0]&&G.ola<LIM()[1]-1&&!G.tres?' Ahora los enemigos usan 3 habilidades':'');return true;
 }
 
 function paso(){
@@ -2979,7 +3053,7 @@ function paso(){
   G.n++;G.t=G.n*DT;
   if(G.bot)cadaJ(botPaso);
   if(G.modo!=='duelo'||G.fase==='ola')cadaJ(pasoJugador);
-  pasoIA();pasoDisparos();pasoAmenazas();pasoOla();activar(G.js[LOCAL]);
+  pasoIA();pasoAmbiente();pasoDisparos();pasoAmenazas();pasoOla();activar(G.js[LOCAL]);
 }
 function botPaso(){ // sigue el plan que garantiza existeEsquiva; solo para pruebas
   const p=G.p,pl=G.plan;
@@ -3498,7 +3572,7 @@ function unidades(){
   const vivos=new Set();
   for(const e of G.en){
     vivos.add(e.id);VIVOS.set(e.id,e);
-    us.push({id:e.id,tipo:e.tipo,o:e,esc:e.jefe?1.5:1,rel:t,des:e.id*1.7,k2:e.jefe?1.8:ESC_CAR,col:e.def.c,jefe:e.jefe,src:fuenteEnemigo(e,t),stun:t<e.stun,raiz:false,arr:null,fl:e.fl,de:de(e),bl:!!e.fl&&t-e.fl<.08,tiron:true});
+    us.push({id:e.id,tipo:e.tipo,o:e,esc:e.jefe?1.5:e.el?1.16:1,rel:t,des:e.id*1.7,k2:e.jefe?1.8:e.el?ESC_CAR*1.16:ESC_CAR,col:e.def.c,jefe:e.jefe,src:fuenteEnemigo(e,t),stun:t<e.stun,raiz:false,arr:null,fl:e.fl,de:de(e),bl:!!e.fl&&t-e.fl<.08,tiron:true});
   }
   for(const [id,e] of VIVOS)if(!vivos.has(id)){
     VIVOS.delete(id);
@@ -3507,7 +3581,7 @@ function unidades(){
   for(let i=CAD.length-1;i>=0;i--){
     const c=CAD[i],e=c.e,m=(t-c.t0)/(e.jefe?2.2:1.5);
     if(m>=1||m<0){CAD.splice(i,1);ANIM.delete(c.id);continue}
-    us.push({id:c.id,tipo:e.tipo,o:e,esc:e.jefe?1.5:1,rel:t,des:0,k2:e.jefe?1.8:ESC_CAR,col:e.def.c,jefe:e.jefe,src:null,muerte:m,alfa:1-clamp((m-.72)/.28,0,1),fl:e.fl,de:p});
+    us.push({id:c.id,tipo:e.tipo,o:e,esc:e.jefe?1.5:e.el?1.16:1,rel:t,des:0,k2:e.jefe?1.8:e.el?ESC_CAR*1.16:ESC_CAR,col:e.def.c,jefe:e.jefe,src:null,muerte:m,alfa:1-clamp((m-.72)/.28,0,1),fl:e.fl,de:p});
   }
   for(const u of us)UNI.set(u.id,u);
   if(CUADRO%240===0)for(const [k,a] of ANIM)if(CUADRO-a.cuadro>480)ANIM.delete(k);
@@ -3904,7 +3978,7 @@ function cuerpo(u){
   if(u.raiz)espinas(o.x,o.y,u.rel,1);
   if(u.stun)mareo(o.x,o.y,(FICHA3[u.tipo]?FICHA3[u.tipo].alto*u.esc:u.jefe?360:225)+26,u.rel);
 }
-const altoDe=e=>FICHA3[e.tipo]?FICHA3[e.tipo].alto*(e.jefe?1.5:1)+8:e.jefe?370:240*ESC_CAR/1.2;
+const altoDe=e=>FICHA3[e.tipo]?FICHA3[e.tipo].alto*(e.jefe?1.5:e.el?1.16:1)+8:e.jefe?370:240*ESC_CAR/1.2*(e.el?1.16:1);
 const ESC_CAR=.95; // tamano de los enemigos de caricatura
 function enemigoEn(X,Y){ // enemigo cuyo cuerpo (o base) esta bajo el cursor
   let b=null,m=1e9;
@@ -3917,7 +3991,7 @@ function baseUnidad(x,y,r,c,lw,ang){
   const a=Math.cos(ang),s=Math.sin(ang);poli([[x+a*(r+26),y+s*(r+26)],[x+a*(r+4)-s*15,y+s*(r+4)+a*15],[x+a*(r+4)+s*15,y+s*(r+4)-a*15]]);L.fillStyle=c;L.fill();L.globalAlpha=1;
 }
 function sueloEnemigo(e,hov){
-  baseUnidad(e.x,e.y,e.r,hov?'#ff4d4d':e.def.c,hov?10:6,e.ang);
+  if(e.el)aroElite(e);baseUnidad(e.x,e.y,e.r,hov?'#ff4d4d':e.def.c,hov?10:6,e.ang);
   if(e.cast&&G.t<e.cast.fin){L.strokeStyle='#fff';L.lineWidth=9;circ(e.x,e.y,e.r+14,-Math.PI/2,-Math.PI/2+TAU*clamp((G.t-e.cast.t0)/(e.cast.fin-e.cast.t0),.01,1));L.stroke()}
   if(G.t<e.lF){L.globalAlpha=.3;L.fillStyle='#8fd8ff';circ(e.x,e.y,e.r+10);L.fill();L.globalAlpha=1}
   if(G.t<e.stun){L.strokeStyle='#9fd0ff';L.lineWidth=9;circ(e.x,e.y,e.r+26);L.stroke()}
@@ -3925,10 +3999,10 @@ function sueloEnemigo(e,hov){
 }
 function rotuloEnemigo(e){
   const p=P3(e.x,e.y,altoDe(e)),y=Math.max(290,p[1]-(FICHA3[e.tipo]||!e.jefe?50:16));
-  pintarEscudo(e);if(e.def.fases)return; // EL CAIDO lleva su barra arriba
+  pintarEscudo(e);if(e.def.fases||e.def.trio)return; // los jefes grandes llevan su barra arriba
   barra(p[0],y,e.jefe?260:140,14,e.vida/e.max,'#ff5252');if(e.esc&&G.t<e.esc.t){cx.fillStyle=e.esc.c;cx.fillRect(p[0]-70,y-9,140*e.esc.v/e.esc.m,7)}
   if(e.tUlt!==undefined&&(e.serie||G.t>=e.tUlt-.8)){const w=e.jefe?260:140;cx.fillStyle='#ffd23c';cx.strokeStyle='#3a1a04';cx.lineWidth=4;cx.beginPath();cx.arc(p[0]+w/2+24,y+7,16+3*Math.sin(G.t*14),0,TAU);cx.stroke();cx.fill();txtB('R',p[0]+w/2+24,y+8,24,'#fff')} // ya tiene la definitiva
-  txtB(e.def.n,p[0],y-28,e.jefe?46:34,e.def.c);
+  txtB(e.def.n,p[0],y-28,e.jefe?46:34,e.def.c);if(e.el)txtB('★ '+ELITE[e.el].n,p[0],y-64,34,ELITE[e.el].c);
   if(e.marca>G.t)halo(e.x,e.y,90,120,'#7be0ff',.5);
 }
 function sueloJugador(){
@@ -4346,6 +4420,19 @@ function pintarEscudo(e){
   const E=e.esc;if(!E||G.t>=E.t)return;const h=altoDe(e),p=P3(e.x,e.y,h*.48),r=h*.6*p[2],f=clamp((E.t-G.t)/.4,0,1)*(.5+.5*E.v/E.m);
   const g=L.createRadialGradient(p[0],p[1],r*.45,p[0],p[1],r);g.addColorStop(0,E.c+'00');g.addColorStop(.8,E.c+'33');g.addColorStop(1,E.c+'aa');L.globalAlpha=f;L.fillStyle=g;L.beginPath();L.arc(p[0],p[1],r,0,TAU);L.fill();L.strokeStyle=E.c;L.lineWidth=5;L.stroke();L.globalAlpha=1;
 }
+/* ---- v24: elites, maldiciones y la barra del Conclave ---- */
+function aroElite(e){const c=ELITE[e.el].c,r=e.r+24,g=G.t*1.6;L.strokeStyle=c;L.lineWidth=11;for(let i=0;i<3;i++){circ(e.x,e.y,r,g+i*TAU/3,g+i*TAU/3+1.35);L.stroke()}L.globalAlpha=.22;L.fillStyle=c;circ(e.x,e.y,r-6);L.fill();L.globalAlpha=1}
+function barraConclave(){
+  if(!G.en.some(e=>e.def.trio))return;['cono','raiz','laser'].forEach((k,i)=>{const D=JEFES[k],e=G.en.find(q=>q.def===D),w=560,x=W/2-900+i*620,y=268;
+    cx.fillStyle='rgba(8,4,6,.88)';rr(cx,x-14,y-12,w+28,56,14);cx.fill();cx.strokeStyle=e?D.c:'#4a4550';cx.lineWidth=4;cx.stroke();cx.fillStyle='#2a1216';cx.fillRect(x,y,w,32);
+    if(e){cx.fillStyle=G.t<(e.inv||0)?'#b9b2c8':D.c;cx.fillRect(x,y,w*clamp(e.vida/e.max,0,1),32)}txtB(e?D.n+(e.furia?' · FURIA':''):'Derrotado',x+w/2,y+76,36,e?D.c:'#8b8592')});
+}
+function hudOla(){
+  if(G.modo!=='olas'||G.fase!=='ola')return;let y=226;
+  if(G.mal)for(const k of G.mal){const M=MALD[k];panel(60,y,620,74,.8);cx.fillStyle=M.c;cx.fillRect(60,y+10,10,54);txt(M.n,370,y+38,40,M.c);y+=84}
+  if(G.ref&&G.ref.length){panel(60,y,620,64,.7);txt(`Refuerzos por llegar: ${G.ref.length}`,370,y+33,36,'#cfe3f7')}
+  if(G.mal&&G.t-G.tMal<3.6){const u=G.t-G.tMal;cx.globalAlpha=clamp(Math.min(u*4,(3.6-u)*2),0,1);G.mal.forEach((k,i)=>{const M=MALD[k];txtB(M.n,W/2,360+i*210,120,M.c);txtB(M.d,W/2,455+i*210,54,'#fff')});cx.globalAlpha=1}
+}
 function barraFinal(){ // barra grande del jefe por fases
   const e=G.en.find(e=>e.def.fases);if(!e)return;const w=1300,x=W/2-w/2,y=268,u=e.vida/e.max,f=e.fase||0;
   cx.fillStyle='rgba(8,4,6,.88)';rr(cx,x-16,y-14,w+32,62,14);cx.fill();cx.strokeStyle='#b98a3e';cx.lineWidth=4;cx.stroke();cx.fillStyle='#2a1216';cx.fillRect(x,y,w,34);
@@ -4692,7 +4779,7 @@ function hud(){
     txt(h.n,x+L/2,y0+L+30,32,'#9fb3c8');
   });
   if(G.modo!=='practica'||p.botas||Object.keys(p.cartas).length)hudBuild();
-  barraFinal();
+  barraFinal();barraConclave();hudOla();
   // arriba
   if(G.modo!=='duelo'){
   panel(60,40,620,170);txt(G.modo==='practica'?'PRÁCTICA':G.ola%5===0&&G.ola?`OLEADA ${G.ola} · JEFE`:`OLEADA ${Math.max(1,G.ola+(G.fase==='cuenta'?1:0))}`,370,95,56);
@@ -4820,6 +4907,7 @@ function practica(){
   boton(CAMP[DATOS.camp].n,1860,1010,340,110,()=>{DATOS.camp=DATOS.camp==='mago'?'cazadora':'mago';guardar()},{z:44});
   boton(['Sin items','Con 3 items','Build completa','Todo legendario'][P.equipo],2220,1010,555,110,()=>{P.equipo=(P.equipo+1)%4;guardar()},{on:P.equipo>0,z:44});
   boton('Pelear con EL CAÍDO',W/2+460,1215,620,130,()=>{nuevo('practica',DATOS.dif,{camp:DATOS.camp,prac:{...JSON.parse(JSON.stringify(P)),tipos:['J:caido'],cant:1,habs:3,dobles:true,equipo:Math.max(2,P.equipo),invul:false}});pant='juego'},{on:true,c:'#8f1f2b',z:48});
+  boton('Pelear con EL CÓNCLAVE',W/2+460,1365,620,130,()=>{nuevo('practica',DATOS.dif,{camp:DATOS.camp,prac:{...JSON.parse(JSON.stringify(P)),tipos:['J:cono','J:raiz','J:laser'],cant:3,habs:4,dobles:true,equipo:Math.max(2,P.equipo),invul:false}});pant='juego'},{on:true,c:'#7a2f9c',z:46});
   boton('EMPEZAR',W/2-420,1200,840,160,()=>{nuevo('practica',DATOS.dif,{camp:DATOS.camp,prac:JSON.parse(JSON.stringify(P))});pant='juego'},{on:true,c:'#1f9d57',z:76});
   boton('Volver',W/2-250,1410,500,120,()=>pant='menu');
 }
@@ -4853,7 +4941,7 @@ function dibujar(dt){
 /* ============ ONLINE ============
    Los dos PC corren la misma simulacion (es determinista) y solo se mandan las ordenes de cada uno, unos cuadros por adelantado.
    Cada segundo comparan una huella del estado; si difiere, el anfitrion manda el suyo completo y siguen. */
-const VER='23',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
+const VER='24',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
 const RED={on:false,est:'inicio',host:false,yo:0,peer:null,con:null,cod:'',msg:'',modo:'coop',dif:0,camps:['mago','mago'],ret:4,rtt:0,ep:0,ac:0,cola:[],mias:new Map(),suyas:new Map(),hMia:new Map(),hSuya:new Map(),tRec:0,trozos:[],elig:null,resinc:0,copiado:-9999};
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return h};
 function volcar(){return JSON.stringify({g:G,r:G.rng.s(),c:G.js.map(p=>p.g_rngC.s())},(k,v)=>k==='T'||k==='def'||k==='kit'||k==='p'||typeof v==='function'?undefined:v)}
@@ -5243,6 +5331,25 @@ function pruebas(){
     T.iniciar(1,30,5);G.ola=29;repartir();ok(G.manos[0].tipo==='item','sin items no hay legendario')});
   P('48 copiar la partida a mitad de definitivas y jefe',()=>{for(const [o,sm] of [[30,4],[33,9],[41,2]]){const f=corta=>{T.iniciar(1,o,sm);G.inmortal=true;G.bot='kite';G.botR=mulberry(3);T.paso(900);if(corta){const b=G.botR.s(),s=volcar();restaurar(s);G.bot='kite';G.botR=mulberry(b);}T.paso(900);delete G.botR;return hash(volcar())};ok(f(false)===f(true),'difiere en '+o)}});
   P('49 coop hasta las definitivas',()=>{nuevo('olas',1,{semilla:8,ola:31,js:[{camp:'mago'},{camp:'cazadora'}]});G.inmortal=true;G.bot=true;G.botR=mulberry(2);let g=0;for(let i=0;i<60*60;i++)T.paso();for(const k of LISTA)g+=G.st[k].g;ok(g===0,g+' golpes')});
+  const coop=(n,s=1,d=1)=>{const L=(cp)=>({camp:cp,cartas:n>22?{...EQUIPO[cp][2][0]}:{},botas:'botas'});nuevo('olas',d,{semilla:s,ola:n,js:[L('mago'),L('cazadora')]});G.inmortal=true};
+  P('50 en solitario nada cambia hasta la 13; despues elites, refuerzos y maldiciones',()=>{
+    for(let n=1;n<=60;n++)for(let s=1;s<=3;s++){T.iniciar(1,n,s);G.inmortal=true;T.paso(182);const el=G.en.filter(e=>e.el).length+(G.ref||[]).filter(q=>q.el).length;
+      if(n<14)ok(!el&&!G.ref&&!G.mal,'oleada '+n);ok(!!G.mal===(n>30&&n%5!==0),'maldicion en '+n);if(n>40&&G.mal)ok(new Set(G.mal).size===2,'dos maldiciones');if(n>=14&&n%5)ok(el>=1,'sin elite en '+n);if(n%5===0&&n>30)ok(G.en.filter(e=>e.jefe).length===(esFinal(n)?1:esConclave(n)?3:2),'jefes en '+n)}});
+  for(let d=0;d<3;d++)P(`51 coop de la 6 a la 49: siempre hay salida ${DIF[d].n}`,()=>{
+    const u=new Set(),ms=new Set(),els=new Set();let gol=0,esq=0,det='';for(const [n,s] of [[6,1],[12,2],[14,3],[18,4],[20,5],[22,6],[27,7],[30,8],[31,9],[33,10],[35,11],[37,12],[40,13],[42,14],[46,15],[50,16]]){coop(n,s*13+d,d);G.bot=true;G.botR=mulberry(s);
+      for(let i=0;i<60*45&&G.ola===n||G.ola<n;i++){const q=G.golpesOla;paso();if(G.golpesOla>q)det+=` ${n}:${G.js.map(p=>p.g_ultMot&&p.g_ultMot.tipo+'/'+p.g_ultMot.m)}`;for(const a of G.am)u.add(a.tipo);for(const e of G.en){if(e.el)els.add(e.el);ok(holgura(e.x,e.y)>=e.r-.02||e.dash,'en muro')}ok(G.en.length<=5,'mas de 5');if(G.mal)G.mal.forEach(k=>ms.add(k));if(n%3&&i%900===899&&G.en[0])danar(G.en[0],1e6,'A')}
+      for(const k of LISTA){gol+=G.st[k].g;esq+=G.st[k].e}}
+    ok(!gol,gol+' golpes de '+esq+':'+det.slice(0,400));ok(els.size===4,'elites '+[...els]);ok(ms.size>=4,'maldiciones '+[...ms]);R.info=(R.info||'')+` coop v24: ${esq} esquivas`});
+  P('52 maldiciones: cada una hace lo suyo y se puede esquivar',()=>{for(const k of Object.keys(MALD))for(let s=1;s<=4;s++){coop(32,s*5);G.bot=true;G.botR=mulberry(s);T.paso(182);G.mal=[k];const u=new Set();for(let i=0;i<60*25;i++){paso();for(const a of G.am)u.add(a.tipo)}let g=0;for(const q of LISTA)g+=G.st[q].g;ok(!g,k+' '+g+' golpes');if(k==='fuego'||k==='cruzado')ok(u.has(k),'no salio '+k);if(k==='blindaje')ok(G.en.some(e=>e.tEsc!==undefined),'sin escudo')}
+    coop(32);T.paso(182);G.mal=['sequia'];const p=G.p;p.vida=100;p.cd.F=0;T.tecla('F');ok(p.vida===160,'curar '+p.vida)});
+  P('53 elites',()=>{T.iniciar(1,20,3);G.inmortal=true;T.paso(182);G.en=[];const e=crear('linea',2000,600),m=e.max;hacerElite(e,'explosivo');ok(e.max===Math.round(m*1.4)&&amenaza('linea',e,0,G.t).fz===1.2,'fuerza');const o=crear('raiz',2300,500);o.ia=false;danar(e,1e6,'A');T.paso(3);ok(G.am.some(a=>a.tipo==='estalla'),'no exploto');
+    const b=crear('linea',2000,700);b.ia=false;hacerElite(b,'blindado');T.paso(1);ok(b.esc&&b.esc.v===Math.round(b.max*.3),'sin escudo');danar(b,b.esc.v+1,'A');ok(!b.esc,'no se rompe');T.paso(60*6);ok(!b.esc,'volvio antes');T.paso(80);ok(!!b.esc,'no volvio');
+    const v=crear('linea',1800,900);v.ia=false;hacerElite(v,'vampiro');v.vida=10;G.am=[];T.jugador(1000,1050);const a=amenaza('linea',v,Math.atan2(1050-v.y,1000-v.x),G.t);G.am.push(a);G.p.vida=G.p.max;T.paso(90);ok(v.vida>10,'no se curo')});
+  P('54 refuerzos: la oleada no termina hasta que caen todos',()=>{coop(24,3);T.paso(182);const n=G.totOla;ok(G.ref.length>=2&&G.en.length<=5,'cola');let g=0,b=0;while(G.fase==='ola'&&g++<4000){paso();if(G.en[0]&&g%40===0){danar(G.en[0],1e6,'A');b++}}ok(G.fase==='cuenta'&&b===n&&/superada/.test(G.cierre),b+' de '+n+' '+G.cierre)});
+  for(let d=0;d<3;d++)P(`55 EL CONCLAVE: tres jefes y furia ${DIF[d].n}`,()=>{const u=new Set();for(const dos of [0,1]){if(dos)coop(40,4,d);else{T.iniciar(d,40,4);G.inmortal=true}G.bot=true;G.botR=mulberry(2);T.paso(182);ok(G.en.length===3&&G.en.every(e=>e.def.trio),'no son tres');
+      for(const q of [0,1,2]){for(let i=0;i<60*28;i++){paso();for(const a of G.am)u.add(a.tipo)}const e=G.en[0],o=G.en[1],f=o&&(o.furia||0);e.inv=0;danar(e,1e7,'A');ok(e.muerto,'no muere');if(o)ok(o.furia===f+1&&o.inv>G.t,'sin furia');T.paso(1)}ok(G.fase==='cuenta','no termina');let g=0;for(const k of LISTA)g+=G.st[k].g;ok(!g,g+' golpes')}
+    const f=['cono','raiz','laser'].flatMap(k=>JEFES[k].pats).filter(k=>!u.has(k));ok(!f.length,'nunca usadas '+f)});
+  P('56 copiar la partida en coop con todo lo nuevo',()=>{for(const n of [18,35,40,43,50]){const f=c=>{coop(n,n);G.bot='kite';G.botR=mulberry(3);T.paso(900);if(c){const b=G.botR.s(),s=volcar();restaurar(s);ok(volcar()===s,'copia distinta');G.bot='kite';G.botR=mulberry(b)}T.paso(1500);delete G.botR;return hash(volcar())};ok(f(0)===f(1),'difiere en '+n)}});
   P('5 vuelta del orbe',()=>{T.vacio(0);T.jugador(1000,1050);const e=T.crear('orbe',1780,1050),a=T.disparar(e,1000,1050);T.paso(Math.ceil(.4*60));
     T.jugador(1000,1300);T.paso(Math.ceil((a.tv-G.t)*60)+2);ok(G.p.vida===600,'ida');T.jugador(1200,1050);T.paso(120);ok(G.p.vida===540,'vuelta '+G.p.vida);ok(G.ultMot.m==='vuelta',G.ultMot.m)});
   P('6 tabla de control',()=>{
@@ -5354,7 +5461,7 @@ function pruebas(){
   for(let d=0;d<3;d++)P(`30 coop: los dos siempre pueden esquivar ${DIF[d].n}`,()=>{
     let gol=0,esq=0,det='';const ob=new Set();
     for(let s=1;s<=3;s++){dos('olas',d,s*77,s%2?['mago','cazadora']:['cazadora','mago']);G.inmortal=true;G.bot=true;G.botR=mulberry(s);
-      for(let i=0;i<60*60*14&&G.ola<=14;i++){const n=G.golpesOla;for(const p of G.js){activar(p);while(G.manos.length)elegir(0)}activar(G.js[0]);paso();for(const e of G.en)ob.add(e.ob);if(G.golpesOla>n)det+=' '+G.ola}
+      for(let i=0;i<60*60*24&&G.ola<=14;i++){const n=G.golpesOla;for(const p of G.js){activar(p);while(G.manos.length)elegir(0)}activar(G.js[0]);paso();for(const e of G.en)ob.add(e.ob);if(G.golpesOla>n)det+=' '+G.ola}
       for(const k of LISTA){gol+=G.st[k].g;esq+=G.st[k].e}ok(G.ola>=13,'llego a '+G.ola)}
     ok(gol===0,gol+' golpes de '+esq+':'+det.slice(0,200));ok(ob.has(0)&&ob.has(1),'solo apuntan a uno')});
   P('31 copiar la partida al otro PC da la misma partida',()=>{for(const modo of ['olas','duelo'])for(let s=1;s<=4;s++){
@@ -5376,7 +5483,7 @@ function pruebas(){
     DATOS.cal='alta';de0();g(10);ok(CAL.niv===0,'alta no se toca');const n=FIJOS.length;ponerNivel(3);ok(FIJOS.length===n&&cv.width<=Math.max(900,innerWidth*ORIG.DPR*.5)+1,'escala')
   }finally{DATOS=D;ponerNivel(C.niv);Object.assign(CAL,C);guardar()}});
   P('34 la build se siente: cada vez menos golpes',()=>{
-    const v=n=>{T.iniciar(1,n,5);T.paso(181);return G.en.find(e=>!e.jefe).max},arm=ks=>calcular('mago',armado(...ks),'botas');
+    const v=n=>{T.iniciar(1,n,5);T.paso(181);return G.en.find(e=>!e.jefe&&!e.el).max},arm=ks=>calcular('mago',armado(...ks),'botas');
     const g=(n,ks)=>{const q=arm(ks);return v(n)/(q.ad*(1+q.poder))},I=['espectro','cargado','mordida','baculo','coraza'];
     const a=g(1,[]),b=g(13,I.slice(0,2)),c=g(16,I.slice(0,3)),d=g(21,I);ok(a<=6.01&&b>c&&c>d&&d<a*.75,'golpes '+[a,b,c,d].map(x=>x.toFixed(1)));ok(arm(['espectro']).poder===0,'el primero no da poder');
     T.vacio(0,1,{cartas:{cargado:1,mordida:1}});const e=T.crear('linea',1400,1100);e.vida=e.max=1e6;T.paso(1);const w=e.vida;danar(e,100,'E');ok(w-e.vida===115,'poder 15 %: '+(w-e.vida))});
