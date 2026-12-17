@@ -3690,6 +3690,7 @@ function masCercano(x,y,max){let b=null,m=max;for(const e of blancos()){const d=
 function ordenAtaque(x,y,b=null){
   const p=G.p,R=rangoDe(p),A=R+250;if(G.fin)return null;
   if(!b){let m=1e9;for(const e of blancos()){const d=hyp(e.x-x,e.y-y);if(d<=350+e.r&&d<m&&hyp(e.x-p.x,e.y-p.y)<=A){m=d;b=e}}}
+  if(!b){const w=muroBota(p,x,y);if(w){if(p.mov)reaccion();cancelarWind();p.orden={t:'muro',id:w.id,x,y};fx({k:'aro',x,y,c:'#d9a441',r:60,d:.3});return null}}
   if(!b)b=masCercano(p.x,p.y,A);
   fx({k:'rango',x:p.x,y:p.y,c:'#cfe8ff',r:R,d:.3});
   if(b){
@@ -3834,6 +3835,11 @@ function pasoJugador(){
       while(o.via.length&&hyp(o.via[0][0]-p.x,o.via[0][1]-p.y)<3)o.via.shift();
       if(!o.via.length)p.orden=null;
       else{const d=hyp(o.via[0][0]-p.x,o.via[0][1]-p.y);dx=(o.via[0][0]-p.x)/d;dy=(o.via[0][1]-p.y)/d}
+    }else if(o.t==='muro'){
+      const m=G.muros&&G.muros.find(q=>q.id===o.id);
+      if(!m||m.mv||!p.pat||p.gan||p.wind)p.orden=null;
+      else if(dMuro(m,p.x,p.y)-MT.R-RJ<=PT.QM){p.orden=null;if(t>=p.raiz)cozMuro(p,m,o.x,o.y,1)}
+      else{const u=clamp((o.x-m.x)*-m.ny+(o.y-m.y)*m.nx,-m.l+20,m.l-20),g=ladoT(m,p.x,p.y)>=0?1:-1,q=MT.R+RJ+60,v=ruta(p.x,p.y,m.x-m.ny*u+m.nx*g*q,m.y+m.nx*u+m.ny*g*q)[0],d=hyp(v[0]-p.x,v[1]-p.y)||1;dx=(v[0]-p.x)/d;dy=(v[1]-p.y)/d}
     }else if(o.t==='atk'){
       const e=blancos().find(q=>q.id===o.id);
       if(!e){const q=o.am&&masCercano(p.x,p.y,rangoDe(p));p.orden=q?{t:'atk',id:q.id,am:true,tiros:0}:null} // murio el objetivo: con attack move sigue con el siguiente a mano
@@ -4276,15 +4282,18 @@ function muroQ(p,tx,ty){ // el muro que patearia la Q: suyo, quieto, cerca y hac
   if(tx!==undefined){const u=clamp((p.x-m.x)*-m.ny+(p.y-m.y)*m.nx,-m.l,m.l),wx=m.x-m.ny*u-p.x,wy=m.y+m.nx*u-p.y,dx=tx-p.x,dy=ty-p.y,d=hyp(dx,dy);if(d>1&&(dx*wx+dy*wy)/(d*(hyp(wx,wy)||1))<.35)return null}
   return m;
 }
-function cozMuro(p,m,tx,ty){
+function muroBota(p,x,y){ // v39: con botas puestas, el click elige: si cae sobre su muro, el tornado va al muro
+  if(p.camp!=='tierra'||!p.pat||p.gan)return null;const m=muroDe(p.j);return m&&!m.mv&&dMuro(m,x,y)<=MT.R+70?m:null;
+}
+function cozMuro(p,m,tx,ty,bota){
   const t=G.t,g=ladoT(m,p.x,p.y)>=0?-1:1,b=Math.atan2(m.ny*g,m.nx*g),a=b+clamp(difAng(Math.atan2(ty-p.y,tx-p.x),b),-.7,.7),u=clamp((p.x-m.x)*-m.ny+(p.y-m.y)*m.nx,-m.l+20,m.l-20);
-  p.cd.Q=t+cdDe('Q');if(p.s.sb)p.sb=t+10;cancelarWind();
+  if(bota)p.pat=null;else{p.cd.Q=t+cdDe('Q');if(p.s.sb)p.sb=t+10}cancelarWind();
   const wx=m.x-m.ny*u,wy=m.y+m.nx*u,d=hyp(wx-p.x,wy-p.y)||1,q=d-MT.R-RJ-PT.PEG;
   if(q>4&&t>=p.raiz){const c=resT(p,p.x+(wx-p.x)/d*q,p.y+(wy-p.y)/d*q,p.x,p.y);p.drag={t0:t,t1:t+PT.IR,x0:p.x,y0:p.y,x1:c[0],y1:c[1],sal:1}} // un paso largo: la coz siempre llega
-  p.cast={h:'Q3',a,tx,ty,t0:t,fin:t+PT.PRE,m:m.id,u};p.ang=b;m.fin=Math.max(m.fin,p.cast.fin+.1);
+  p.cast={h:'Q3',a,tx,ty,t0:t,fin:t+PT.PRE,m:m.id,u,bota:bota?1:0};p.ang=b;m.fin=Math.max(m.fin,p.cast.fin+.1);
 }
 function voleaMuro(p,c,n){ // n=1 vuela la parte de arriba (el muro queda desmochado), n=2 la de abajo (desaparece)
-  const t=G.t,m=G.muros&&G.muros.find(q=>q.id===c.m);if(!m){if(n===1)p.cd.Q=0;return} // se quedo sin muro: no se gasta
+  const t=G.t,m=G.muros&&G.muros.find(q=>q.id===c.m);if(!m){if(n===1){if(c.bota)p.pat={n:2,t:G.t+PT.SIG};else p.cd.Q=0}return} // se quedo sin muro: no se gasta
   const ca=Math.cos(c.a),sa=Math.sin(c.a),x=m.x-m.ny*c.u+ca*(MT.R+14),y=m.y+m.nx*c.u+sa*(MT.R+14),grupo=[];
   for(let i=-2;i<=2;i++){const g=c.a+(i*16+(n===2?6:0))*RAD;G.ps.push({j:p.j,k:'TS',x,y,dx:Math.cos(g),dy:Math.sin(g),v:1900,queda:520,w:60,dmg:MT.DS*(1+(p.s.ava||0)),c:MT.C,ya:[],grupo,mio:1,n:i})}
   tfx({k:'tgolpe',x,y,z:n===1?150:55,ang:c.a,r:74,d:.36});tfx({k:'tpolvo',x:m.x,y:m.y,nx:m.nx,ny:m.ny,l:m.l,d:.5});
@@ -7634,7 +7643,7 @@ function dibujar(dt){
 /* ============ ONLINE ============
    Los dos PC corren la misma simulacion (es determinista) y solo se mandan las ordenes de cada uno, unos cuadros por adelantado.
    Cada segundo comparan una huella del estado; si difiere, el anfitrion manda el suyo completo y siguen. */
-const VER='37',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
+const VER='39',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
 const RED={on:false,est:'inicio',host:false,yo:0,peer:null,con:null,cod:'',msg:'',modo:'coop',dif:0,camps:['mago','mago'],ret:4,rtt:0,ep:0,ac:0,cola:[],mias:new Map(),suyas:new Map(),hMia:new Map(),hSuya:new Map(),tRec:0,trozos:[],elig:null,resinc:0,copiado:-9999};
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return h};
 function volcar(){return JSON.stringify({g:G,r:G.rng.s(),c:G.js.map(p=>p.g_rngC.s())},(k,v)=>k==='T'||k==='def'||k==='kit'||k==='p'||typeof v==='function'?undefined:v)}
@@ -8079,6 +8088,7 @@ function pedirCodigo(){const s=(prompt('Código de la sala (5 letras o números)
 function raton(ev){M.cx=ev.clientX;M.cy=ev.clientY;M.x=(M.cx-MN.x)/MN.s;M.y=(M.cy-MN.y)/MN.s;mira();moverDes()} // M.x: menus · M.vx: mundo
 function clickDer(x,y,b=null){
   let m=1e9;if(!b)for(const e of blancos()){const d=hyp(x-e.x,y-e.y);if(d<e.r+30&&d<m){m=d;b=e}}
+  if(!b){const w=muroBota(G.p,x,y);if(w){if(G.p.mov)reaccion();cancelarWind();G.p.orden={t:'muro',id:w.id,x,y};fx({k:'aro',x,y,c:'#d9a441',r:60,d:.3});return false}}
   if(b){const o=G.p.orden;if(o&&o.t==='atk'&&o.id===b.id)return false;if(G.p.mov)reaccion();cancelarWind();G.p.orden={t:'atk',id:b.id};return false}
   ordenMover(x,y);return true;
 }
@@ -8300,6 +8310,12 @@ function pruebas(){
       n=0;while(muroDe(0)&&n++<40)T.paso(1);ok(!muroDe(0),'la 2a no volo la de abajo');ok(n>=4&&n<=16,'entre patadas '+n);ok(!p.pat,'ademas armo botas');
       T.paso(40);ok(perdio(a)>=90&&perdio(a)<=260&&a.lF>G.t,'de cerca '+perdio(a));ok(!perdio(f),'alcance');ok(p.rq>G.t,'no deja reiniciar');
       p=pos(850);ok(T.tecla('Q',300,900)&&p.cast.h==='Q','apuntando al otro lado debe armar botas');p=pos(700);ok(T.tecla('Q',1500,900)&&p.cast.h==='Q','de lejos debe armar botas')});
+    P('Q4 con botas puestas, el click al muro camina y lo patea; al enemigo, sigue siendo tornado',()=>{
+      let p=TI();muro(1050,900);T.jugador(500,900);const e=mono(500,1300);ok(T.tecla('Q',300,900)&&p.cast.h==='Q','de lejos no armo botas');T.paso(13);ok(p.pat&&p.pat.n===2,'sin botas');const cq=p.cd.Q;
+      T.click(1050,880);ok(p.orden&&p.orden.t==='muro','el click no apunto al muro');let n=0;while(!(p.cast&&p.cast.h==='Q3')&&n++<120)T.paso(1);ok(p.cast&&p.cast.h==='Q3','no pateo el muro '+p.x);ok(!p.pat&&p.cd.Q===cq,'botas o recarga');
+      n=0;while(muroDe(0)&&n++<60)T.paso(1);ok(!muroDe(0),'no rompio el muro');ok(!perdio(e),'le pego al enemigo');
+      p=TI();muro(1050,900);T.jugador(500,900);const f=mono(700,900);T.tecla('Q',300,900);T.paso(13);T.click(700,900);ok(p.orden&&p.orden.t==='atk','al enemigo no ataco');n=0;while(!perdio(f)&&n++<80)T.paso(1);ok(perdio(f)===109,'no fue tornado '+perdio(f));ok(muroDe(0)&&!muroDe(0).deb,'toco el muro');
+      p=TI();muro(1050,900);T.jugador(500,900);T.click(1050,880);ok(!p.orden||p.orden.t!=='muro','sin botas no debe ir a patear')});
     P('Q3 dibujo de patadas y coz en las tres calidades',()=>{const pa=pant,nv=CAL.niv;try{for(const c of [0,1,2]){CAL.niv=c;for(const g of [0,1]){const p=TI();mono(g?1250:960,900);if(g){muro(1050,900);T.jugador(850,900)}sinRender=false;pant='juego';dibujar(1/60);T.tecla('Q',1500,900);for(let i=0;i<120;i++){if(!g&&i===14)T.ataque(960,900);paso();dibujar(1/60)}sinRender=true;ok(VX.length<80,'sin tope');ok(g?!muroDe(0):!p.pat,'no paso nada')}}for(const k of ['tQ','tQ3'])ok(typeof ARTEH[k]==='function',k)}finally{sinRender=true;pant=pa;CAL.niv=nv}});
     P('T3 Muro: perpendicular, dura 5 s, enfriamiento 10 s',()=>{const p=TI(),t=G.t;ok(T.tecla('W',1050,900),'no sale');ok(Math.abs(p.cd.W-t-10)<1e-9,'cd');T.paso(20);ok(!G.muros,'salio antes de tiempo');T.paso(3);const m=muroDe(0);ok(m&&Math.abs(m.x-1050)<1&&Math.abs(m.nx-1)<1e-9&&Math.abs(m.ny)<1e-9&&m.l===MT.L,'mal puesto');
       T.paso(295);ok(muroDe(0),'duro menos de 5 s');T.paso(10);ok(!G.muros,'duro mas de 5 s');
@@ -8517,7 +8533,7 @@ function pruebas(){
     P('N2 Maestro Tierra a 2 s: muros y combos seguidos sin quedar atrapado',()=>{const r=mulberry(4);T.vacio(0,1,{camp:'tierra',mapa:true});G.modo='practica';G.prac={tipos:['linea'],cant:0,cd2:true,vidaInf:true};const p=G.p,u={};
       for(let i=0;i<9000;i++){if(r()<.12){const k='QWERD'[Math.floor(r()*5)];if(pulsar(k,p.x+(r()-.5)*1400,p.y+(r()-.5)*1400))u[k]=(u[k]||0)+1}if(i%60===0)T.click(300+r()*2700,100+r()*1300);T.paso(1);ok(!G.muros||G.muros.length===1,'dos muros');if(!p.drag)ok(libre(p),'atrapado '+i)}
       for(const k of 'QWERD')ok(u[k]>3,k+' casi no salio '+u[k])});
-    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===3&&CAMP.tierra.n==='Maestro Tierra','CAMP');ok(VER==='37','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
+    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===3&&CAMP.tierra.n==='Maestro Tierra','CAMP');ok(VER==='39','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
       nuevo('olas',0,{camp:'nadie'});ok(G.p.camp==='mago','un personaje desconocido debia volver al mago');DATOS.camp=a});
   }
   P('5 vuelta del orbe',()=>{T.vacio(0);T.jugador(1000,1050);const e=T.crear('orbe',1780,1050),a=T.disparar(e,1000,1050);T.paso(Math.ceil(.4*60));
