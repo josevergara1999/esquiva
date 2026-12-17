@@ -4853,7 +4853,7 @@ function dibujar(dt){
 /* ============ ONLINE ============
    Los dos PC corren la misma simulacion (es determinista) y solo se mandan las ordenes de cada uno, unos cuadros por adelantado.
    Cada segundo comparan una huella del estado; si difiere, el anfitrion manda el suyo completo y siguen. */
-const VER='22',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
+const VER='23',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
 const RED={on:false,est:'inicio',host:false,yo:0,peer:null,con:null,cod:'',msg:'',modo:'coop',dif:0,camps:['mago','mago'],ret:4,rtt:0,ep:0,ac:0,cola:[],mias:new Map(),suyas:new Map(),hMia:new Map(),hSuya:new Map(),tRec:0,trozos:[],elig:null,resinc:0,copiado:-9999};
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return h};
 function volcar(){return JSON.stringify({g:G,r:G.rng.s(),c:G.js.map(p=>p.g_rngC.s())},(k,v)=>k==='T'||k==='def'||k==='kit'||k==='p'||typeof v==='function'?undefined:v)}
@@ -4890,7 +4890,7 @@ function empezarRed(m){
   vaciarColas();RED.on=true;RED.est='jugando';RED.tRec=performance.now();pant='juego';M.der=false;
 }
 function lanzarRed(){ // solo el anfitrion
-  const m={t:'ini',e:RED.ep+1,modo:RED.modo,dif:DATOS.dif,sem:(Math.random()*2**31)|0,camps:RED.camps,ret:Math.ceil(RED.rtt/2/16.7)+(RED.con&&RED.con.relevo?5:3)};mandar(m);empezarRed(m);
+  const m={t:'ini',e:RED.ep+1,modo:RED.modo,dif:DATOS.dif,sem:(Math.random()*2**31)|0,camps:RED.camps,ret:Math.ceil(RED.rtt/2/16.7)+(RED.con&&RED.con.relevo?5:RED.con&&RED.con.ruta==='servidor'?4:3)};mandar(m);empezarRed(m);
 }
 function resincronizar(){
   RED.ep++;RED.resinc++;const s=volcar();restaurar(s);vaciarColas();
@@ -4993,7 +4993,20 @@ function relevoInvitado(cod){
   const yo={cerrar(){clearInterval(tmr);redes.forEach(r=>r.cerrar())}};
   tmr=setInterval(()=>redes.forEach((r,i)=>{if(toca(i))r.enviar(TEMA+cod+'/h',{id,hola:1})}),1500);return yo;
 }
-const ICE={config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}};
+const STUN=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}],URL_ICE='https://dodgersq-turn.cf-dodgersq.workers.dev/ice';
+async function servidoresIce(){ // credenciales de 4 horas para el servidor de Santiago; si falla, queda la conexion directa y el respaldo
+  try{
+    const r=await fetch(URL_ICE,{signal:AbortSignal.timeout(5000),cache:'no-store'});if(!r.ok)return STUN;
+    const l=(await r.json()).iceServers.filter(x=>x.credential).map(x=>({...x,urls:[].concat(x.urls).filter(u=>!/:53(\?|$)/.test(u))}));return[...STUN,...l];
+  }catch(e){return STUN}
+}
+async function verRuta(c){ // directa o por el servidor: se muestra en la sala
+  try{
+    const s=await c.peerConnection.getStats();let par=null;s.forEach(x=>{if(x.type==='transport'&&x.selectedCandidatePairId)par=s.get(x.selectedCandidatePairId)});
+    if(par&&RED.con===c)c.ruta=[par.localCandidateId,par.remoteCandidateId].some(i=>(s.get(i)||{}).candidateType==='relay')?'servidor':'directa';
+  }catch(e){}
+}
+const textoRuta=c=>!c?'':c.relevo?' (por servidor de respaldo, lento)':c.ruta==='servidor'?' (por servidor cercano)':c.ruta==='directa'?' (conexión directa)':'';
 function porRelevo(){ // la conexion directa no salio: probar por el servidor intermedio
   if(RED.host||RED.est!=='uniendo'||RED.rel)return;const cod=RED.cod,c=RED.con;RED.con=null;if(c)try{c.close()}catch(e){}
   const r=RED.rel=relevoInvitado(cod);setTimeout(()=>{if(RED.rel===r&&RED.est==='uniendo')fallo('No se pudo conectar con la sala '+cod+'. Recarguen los dos con Ctrl + F5')},15000);
@@ -5009,10 +5022,10 @@ function enlazar(c){
 }
 async function conectar(host,cod){
   salirRed();RED.host=host;RED.est=host?'creando':'uniendo';RED.camps=[DATOS.camp,DATOS.camp];const est=RED.est;
-  try{await libreria()}catch(e){fallo('No se pudo cargar la conexión. Revisa tu internet');return}
-  if(RED.est!==est||RED.peer)return;
+  let ICE;const pedido=salirRed.n=(salirRed.n||0)+1;try{const l=await Promise.all([servidoresIce(),libreria()]);ICE={config:{iceServers:l[0]}}}catch(e){if(pedido===salirRed.n&&RED.est===est)fallo('No se pudo cargar la conexión. Revisa tu internet');return}
+  if(pedido!==salirRed.n||RED.est!==est||RED.peer)return;
   if(host){cod='';for(const b of crypto.getRandomValues(new Uint8Array(5)))cod+=LETRAS[b%LETRAS.length]}
-  RED.cod=cod;const p=RED.peer=host?new Peer(PRE+cod,ICE):new Peer(ICE),mio=()=>RED.peer===p;if(host)RED.rel=relevoHost(cod);else setTimeout(()=>{if(mio()&&RED.est==='uniendo')porRelevo()},7000);
+  RED.cod=cod;const p=RED.peer=host?new Peer(PRE+cod,ICE):new Peer(ICE),mio=()=>RED.peer===p;if(host)RED.rel=relevoHost(cod);else setTimeout(()=>{if(mio()&&RED.est==='uniendo')porRelevo()},16000);
   p.on('open',()=>{
     if(!mio())return;if(host){if(RED.est==='creando')RED.est='sala';return}
     if(RED.con||RED.rel)return;enlazar(p.connect(PRE+cod,{reliable:true,serialization:'json'}));
@@ -5021,6 +5034,7 @@ async function conectar(host,cod){
   p.on('disconnected',()=>{if(mio())setTimeout(()=>{if(mio()&&!p.destroyed&&p.disconnected)try{p.reconnect()}catch(e){}},2000)}); // se cayo el servidor de salas: la partida sigue igual
   p.on('error',e=>{if(!mio())return;if(e.type==='peer-unavailable'){if(!RED.rel)fallo(`No existe la sala ${cod}. Revisa el código`)}else if(RED.est==='uniendo')porRelevo();else if(RED.est==='creando')setTimeout(()=>{if(mio()&&RED.est==='creando')fallo('No se pudo conectar. Revisa tu internet e intenta de nuevo')},10000)});
 }
+setInterval(()=>{if(RED.con&&RED.con.open&&!RED.con.relevo&&RED.est==='listo')verRuta(RED.con)},1500);
 setInterval(()=>{if(RED.con&&RED.con.open){mandar({t:'ping',x:performance.now()});if(performance.now()-RED.tRec>20000)fallo('Se perdió la conexión con el otro jugador')}},500);
 function teclaSala(k){ // escribir el codigo
   if(k==='Backspace')RED.cod=RED.cod.slice(0,-1);else if(k==='Enter'){if(RED.cod.length===5)conectar(false,RED.cod)}
@@ -5042,7 +5056,7 @@ function online(){
   }else{
     if(e==='sala'){txt('Pásale este código',W/2,290,50,'#9fb3c8');txt(RED.cod.split('').join(' '),W/2,420,180,'#ffe28a','center',800);boton(q-RED.copiado<2000?'¡Copiado!':'Copiar link para enviarlo',W/2-420,540,840,120,copiarLink,{z:52});txt(RED.msg||'Esperando que entre'+'.'.repeat(1+Math.floor(q/400)%3),W/2,735,46,'#cfe3f7')}
     else{
-      txt('¡Conectados!',W/2,300,80,'#9dffb8','center',800);txt(RED.rtt?`Demora de la conexión: ${Math.round(RED.rtt)} ms${RED.con&&RED.con.relevo?' (por servidor de respaldo)':''}`:'',W/2,390,44,'#9fb3c8');
+      txt('¡Conectados!',W/2,300,80,'#9dffb8','center',800);txt(RED.rtt?`Demora de la conexión: ${Math.round(RED.rtt)} ms${textoRuta(RED.con)}`:'',W/2,390,44,'#9fb3c8');
       [0,1].forEach(i=>{const x=W/2-740+i*760,yo=i===(RED.host?0:1);panel(x,460,720,260,.85);txt(yo?'Tú':'Tu amigo',x+360,520,46,yo?'#8fd0ff':'#9fb3c8');txt(CAMP[RED.camps[i]].n,x+360,590,74,'#fff','center',800);
         if(yo)boton('Cambiar personaje',x+130,635,460,70,()=>{const ks=Object.keys(CAMP),c=ks[(ks.indexOf(RED.camps[i])+1)%ks.length];RED.camps[i]=c;DATOS.camp=c;guardar();if(RED.host)avisarSala();else mandar({t:'camp',camp:c})},{z:38})});
     }
