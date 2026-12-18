@@ -3834,6 +3834,7 @@ const CARTAS={
   cantera: {t:'item', n:'Cantera',       v:'+20 %',d:'Muro y Gancho más seguidos',  g:'cantera', c:'tierra',r:{reloj:4,corazon:2},s:{hasteWE:20}},
   piel:    {t:'item', n:'Piel de montaña',v:'160', d:'de escudo al aturdir (antes 80)',g:'piel',   c:'tierra',r:{corazon:4,filo:2},s:{esc:80}},
   nudillos:{t:'item', n:'Nudillos de obsidiana',v:'3 %',d:'de tu vida máxima en cada puñetazo',g:'nudillos',c:'tierra',r:{filo:4,pulso:2,corazon:1},s:{nud:.03}},
+  cronos:  {t:'item', n:'Cronómetro',    v:'+20 %',d:'todas tus habilidades más seguidas',g:'haste',r:{reloj:4,corazon:2},s:{haste:20}},
   botas:   {t:'base', n:'Botas',         v:'+25',  d:'de velocidad al caminar',    g:'bota', s:{msP:25}},
   rapidas: {t:'bota', n:'Veloces',       v:'+10 %',d:'de velocidad al caminar',    g:'bota', s:{msP:25,msPct:.1}},
   purga:   {t:'bota', n:'Purga',         v:'+5 %', d:'y la tecla {B} quita los stuns',g:'bota',i:'sb',s:{msP:25,msPct:.05}},
@@ -3843,6 +3844,7 @@ const CARTAS={
 // Legendarios: version final de cada item; s se SUMA a lo que el item ya daba
 const PODER_LEG=.25;
 for(const [k,n,v,d,s] of [['mordida','Colmillo voraz','6 %','vida enemiga por golpe (máx. 60)',{brk:1}],['sangre','Sanguinaria eterna','+6 %','de curación al pegar y +20 de daño',{robo:.06,ad:20}],['coraza','Titán inmortal','+400','de vida máxima',{vida:400}],['aire','Huracán','+10 %','de velocidad, y Flash y Curar aún antes',{msPct:.1,hasteDF:60}],['cargado','Tormenta','+180','al golpe tras una habilidad',{sb:3}],['torrente','Diluvio','+35 %','Q, W y E más seguidas',{hasteQWE:35}],['baculo','Báculo del vacío','+80','de daño en habilidades',{hab:80}],['espectro','Rey espectro','+45','de daño',{ad:45}],['tercer','Golpe final','+100','de daño cada tercer golpe',{kr:100}],['furia','Furia divina','+45 %','de velocidad de ataque',{as:.45}],['infinito','Filo eterno','+60 %','de daño en tus críticos',{ie:.6}],['danza','Danza fantasma','+8 %','de velocidad y +20 % de ataque',{msPct:.08,as:.2}],['avalancha','Alud','+60 %','de daño con el muro y sus trozos',{ava:.3}],['cantera','Cantera viva','+50 %','Muro y Gancho más seguidos',{hasteWE:30}],['piel','Piel de cordillera','260','de escudo al aturdir',{esc:100}],['nudillos','Nudillos del volcán','6 %','de tu vida máxima en cada puñetazo',{nud:.03}]])CARTAS['L_'+k]={t:'leg',de:k,n,v,d,g:CARTAS[k].g,c:CARTAS[k].c,s};
+CARTAS.L_cronos={t:'leg',de:'cronos',n:'Cronómetro eterno',v:'+35 %',d:'todas tus habilidades más seguidas',g:'haste',s:{haste:35}}; // v42
 const MEJORAS_BOTA=Object.keys(CARTAS).filter(k=>CARTAS[k].t==='bota'),MAX_ITEMS=5; // 5 items + las botas
 const piezasDe=k=>Object.values(CARTAS[k].r).reduce((a,b)=>a+b,0);
 function armado(...ks){const c={};for(const k of ks){for(const q in CARTAS[k].r)c[q]=(c[q]||0)+CARTAS[k].r[q];c[k]=1}return c} // items completos, con sus piezas
@@ -3958,7 +3960,7 @@ function calcular(camp,cartas,botas){
   const C=CAMP[camp],s={ad:0,as:0,crit:0,ie:0,robo:0,haste:0,hasteQWE:0,hasteDF:0,msP:0,msPct:0,onhit:0,vida:0,sb:0,hab:0,brk:0,kr:0};if(camp==='tierra')Object.assign(s,{ava:0,hasteWE:0,esc:0,nud:0});
   for(const [k,n] of [...Object.entries(cartas),[botas,1]])if(k&&n)for(const q in CARTAS[k].s)s[q]=q==='sb'?Math.max(s.sb,CARTAS[k].s.sb):s[q]+CARTAS[k].s[q]*n;
   s.crit=Math.min(1,s.crit);s.bad=s.ad;s.ad+=C.ad;s.max=C.vida+s.vida;s.poder=PODER[Math.min(5,Object.keys(cartas).filter(k=>cartas[k]&&CARTAS[k].t==='item').length)];
-  const L=Object.keys(cartas).filter(k=>cartas[k]&&CARTAS[k].t==='leg').length;if(L)s.poder+=PODER_LEG*L;s.haste+=6*Object.keys(cartas).filter(k=>cartas[k]&&CARTAS[k].t==='item').length;return s; // v41: cada item completo acelera todo un 6 %
+  const L=Object.keys(cartas).filter(k=>cartas[k]&&CARTAS[k].t==='leg').length;if(L)s.poder+=PODER_LEG*L;s.haste+=10*Object.keys(cartas).filter(k=>cartas[k]&&CARTAS[k].t==='item').length;s.haste=Math.min(s.haste,100);return s; // v42: +10 por item, tope 100 (recargas a la mitad)
 }
 function recalc(){
   const p=G.p,s=calcular(p.camp,p.cartas,p.botas);
@@ -5237,6 +5239,8 @@ const completa=p=>itemsDe(p).length>=MAX_ITEMS&&!!p.botas;
 function sortear(n){
   const p=G.p,b=Object.keys(CARTAS).filter(k=>{const c=CARTAS[k];return c.t==='item'&&(!c.c||c.c===p.camp)&&!p.cartas[k]}),r=[];
   while(b.length&&r.length<n)r.push(b.splice(Math.floor(G.rngC()*b.length),1)[0]);
+  const esCd=k=>{const s=CARTAS[k].s;return !!(s.haste||s.hasteWE||s.hasteQWE)}; // v42: siempre uno de recarga
+  if(r.length&&!r.some(esCd)){const cd=b.filter(esCd);if(cd.length)r[r.length-1]=cd[Math.floor(G.rngC()*cd.length)]}
   return r;
 }
 function siguiente(){ // deja en G.manos la proxima eleccion, si hay
@@ -7827,7 +7831,7 @@ Object.assign(ARTE,{
     for(let i=0;i<4;i++)aF(c,aC(-22+i*15,10,4.6,6),'#3a2c50',aO,2.2);
     aS(c,'M-26 0L28 0','rgba(190,170,255,.55)',1.3);c.restore();aChispa(c,-2,-30,5,'#d8c8ff');aChispa(c,30,-12,3.4,'#d8c8ff')}
 });
-Object.assign(ACOL,{avalancha:'#e0a45c',cantera:'#9fd08a',piel:'#e8c27a',nudillos:'#b79cff'});
+Object.assign(ACOL,{cronos:'#7fd0ff',avalancha:'#e0a45c',cantera:'#9fd08a',piel:'#e8c27a',nudillos:'#b79cff'});
 Object.assign(COLG,{avalancha:'#e0a45c',cantera:'#9fd08a',piel:'#e8c27a',nudillos:'#b79cff'});
 function arteBorde(c,t,q){c.beginPath();if(t==='pieza'){const a=50-q,b=36-q*.42;c.moveTo(-b,-a);c.lineTo(b,-a);c.lineTo(a,-b);c.lineTo(a,b);c.lineTo(b,a);c.lineTo(-b,a);c.lineTo(-a,b);c.lineTo(-a,-b);c.closePath()}else c.roundRect(-50+q,-50+q,100-2*q,100-2*q,Math.max(2,(t==='hab'?12:14)-q))}
 function arteMarco(c,t){ // el marco dice la familia: oro para items, acero para piezas, bronce para botas
@@ -8040,6 +8044,7 @@ function pausa(){
       if(a){const n=piezasDe(k);puntos(3090-n*13,y+26,n,puestas(p),9,26,'#ffd75e')}})}
 }
 let abiertoMs=0;
+if(!ARTE.cronos)ARTE.cronos=ARTE.reloj; // v42
 function abrirCartas(){abiertoMs=performance.now();pant='cartas';M.der=false}
 function elegirUI(i){ // el breve bloqueo evita elegir sin querer con una tecla que ya venia apretada
   if(RED.on){if(performance.now()-abiertoMs>=350&&!RED.elig&&G.manos[0]&&G.manos[0].ks[i]){RED.elig=G.manos;ordenar('e',i);son('compra')}return}
@@ -8114,7 +8119,7 @@ function dibujar(dt){
 /* ============ ONLINE ============
    Los dos PC corren la misma simulacion (es determinista) y solo se mandan las ordenes de cada uno, unos cuadros por adelantado.
    Cada segundo comparan una huella del estado; si difiere, el anfitrion manda el suyo completo y siguen. */
-const VER='41',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
+const VER='42',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
 const RED={on:false,est:'inicio',host:false,yo:0,peer:null,con:null,cod:'',msg:'',modo:'coop',dif:0,camps:['mago','mago'],ret:4,rtt:0,ep:0,ac:0,cola:[],mias:new Map(),suyas:new Map(),hMia:new Map(),hSuya:new Map(),tRec:0,trozos:[],elig:null,resinc:0,copiado:-9999};
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return h};
 function volcar(){return JSON.stringify({g:G,r:G.rng.s(),c:G.js.map(p=>p.g_rngC.s())},(k,v)=>k==='T'||k==='def'||k==='kit'||k==='p'||typeof v==='function'?undefined:v)}
@@ -8847,8 +8852,8 @@ function pruebas(){
       o=prueba(armado('avalancha'));ok(o.p.s.ava===.3&&o.w===Math.round(120*1.3+56)&&Math.abs(o.tr-Math.round(30*1.3+56/12))<1e-9,'avalancha '+o.w+' '+o.tr);
       o=prueba({...armado('avalancha'),L_avalancha:1});ok(Math.abs(o.p.s.ava-.6)<1e-9&&o.w===Math.round((120*1.6+56)*(1+o.p.s.poder)),'alud '+o.w);
       o=prueba(armado('piel'));ok(o.esc===160,'piel '+o.esc);o=prueba({...armado('piel'),L_piel:1});ok(o.esc===260,'cordillera '+o.esc);
-      let p=TI({cartas:armado('cantera')});ok(Math.abs(cdDe('W')-10*100/150)<1e-9&&Math.abs(cdDe('E')-12*100/150)<1e-9&&Math.abs(cdDe('Q')-5*100/130)<1e-9&&Math.abs(cdDe('R')-30*100/130)<1e-9,'cantera');
-      p=TI({cartas:{...armado('cantera'),L_cantera:1}});ok(Math.abs(cdDe('W')-10*100/180)<1e-9,'cantera viva');
+      let p=TI({cartas:armado('cantera')});ok(Math.abs(cdDe('W')-10*100/154)<1e-9&&Math.abs(cdDe('E')-12*100/154)<1e-9&&Math.abs(cdDe('Q')-5*100/134)<1e-9&&Math.abs(cdDe('R')-30*100/134)<1e-9,'cantera');
+      p=TI({cartas:{...armado('cantera'),L_cantera:1}});ok(Math.abs(cdDe('W')-10*100/184)<1e-9,'cantera viva');
       const pun=(cartas)=>{const p=TI({cartas}),e=mono(950,900);T.ataque(950,900);T.paso(14);return [perdio(e),p]};
       let [d,q]=pun(armado('nudillos'));ok(d===Math.round(q.s.ad+q.max*.03)&&q.max===780&&q.s.ad===84,'nudillos '+d);
       [d,q]=pun({...armado('nudillos'),L_nudillos:1});ok(d===Math.round((q.s.ad+q.max*.06)*(1+q.s.poder)),'volcan '+d);
@@ -9004,7 +9009,7 @@ function pruebas(){
     P('N2 Maestro Tierra a 2 s: muros y combos seguidos sin quedar atrapado',()=>{const r=mulberry(4);T.vacio(0,1,{camp:'tierra',mapa:true});G.modo='practica';G.prac={tipos:['linea'],cant:0,cd2:true,vidaInf:true};const p=G.p,u={};
       for(let i=0;i<9000;i++){if(r()<.12){const k='QWERD'[Math.floor(r()*5)];if(pulsar(k,p.x+(r()-.5)*1400,p.y+(r()-.5)*1400))u[k]=(u[k]||0)+1}if(i%60===0)T.click(300+r()*2700,100+r()*1300);T.paso(1);ok(!G.muros||G.muros.length===1,'dos muros');if(!p.drag)ok(libre(p),'atrapado '+i)}
       for(const k of 'QWERD')ok(u[k]>3,k+' casi no salio '+u[k])});
-    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===3&&CAMP.tierra.n==='Maestro Tierra','CAMP');ok(VER==='41','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
+    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===3&&CAMP.tierra.n==='Maestro Tierra','CAMP');ok(VER==='42','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
       nuevo('olas',0,{camp:'nadie'});ok(G.p.camp==='mago','un personaje desconocido debia volver al mago');DATOS.camp=a});
   }
   P('5 vuelta del orbe',()=>{T.vacio(0);T.jugador(1000,1050);const e=T.crear('orbe',1780,1050),a=T.disparar(e,1000,1050);T.paso(Math.ceil(.4*60));
@@ -9062,7 +9067,7 @@ function pruebas(){
     const cor=k=>{T.vacio(0,1,CAZ);T.jugador(1300,1250);const e=T.crear('linea',1500,1250);e.vida=e.max=1e6;T.paso(1);let n=0,u=0,x=G.p.x;T.ataque(e.x,e.y);
       for(let i=0;i<300;i++){T.paso();if((G.p.tiro||0)!==u){u=G.p.tiro;n++;if(k)T.click(300,1250)}if(k&&G.t>=G.p.aa&&!G.p.wind){e.x=G.p.x+300;T.ataque(e.x,e.y)}}return [n,x-G.p.x]};
     const [q]=cor(false),[k,d]=cor(true);ok(Math.abs(q-k)<=1,`quieto ${q}, kiteando ${k}`);ok(d>700,'avanzo '+d)});
-  P('22 aceleración y Q',()=>{T.vacio(0,1,{cartas:{reloj:2}});cerca(cdDe('W'),8/1.12,1e-9,'W');T.vacio(0,1,{cartas:{torrente:1}});cerca(cdDe('Q'),450/126,1e-9,'Q');cerca(cdDe('R'),2000/106,1e-9,'R');T.vacio(0,1,{cartas:{aire:1}});cerca(cdDe('D'),60/1.33,1e-9,'aire');
+  P('22 aceleración y Q',()=>{T.vacio(0,1,{cartas:{reloj:2}});cerca(cdDe('W'),8/1.12,1e-9,'W');T.vacio(0,1,{cartas:{torrente:1}});cerca(cdDe('Q'),450/130,1e-9,'Q');cerca(cdDe('R'),2000/110,1e-9,'R');T.vacio(0,1,{cartas:{aire:1}});cerca(cdDe('D'),60/1.33,1e-9,'aire');
     T.vacio();T.jugador(700,1100);T.crear('linea',1000,1100).vida=1e6;T.paso(1);T.tecla('Q',1000,1100);const c=G.p.cd.Q;T.paso(40);cerca(G.p.cd.Q,c-1.5,1e-9,'la Q baja su propio cd');ok(G.p.tQ>0&&G.p.pasN===1,'aviso y pasiva');
     T.vacio(0,1,{botas:'astucia'});cerca(cdDe('D'),60/1.1,1e-9,'flash')});
   const finOla=(n,s=5,o={})=>{T.iniciar(0,n,s,o);G.inmortal=true;T.paso(181);ok(G.ola===n,'ola '+G.ola);G.en=[];T.paso(1)};
@@ -9084,7 +9089,7 @@ function pruebas(){
         if(!primero&&itemsDe(G.p).length)primero=n;if(completa(G.p)&&n>=15)break;
       }
       ok(primero>=5,'primer item muy temprano: '+primero);pr.push(primero);const p=G.p,it=itemsDe(p);ok(it.length===5&&MEJORAS_BOTA.includes(p.botas)&&!p.meta,'no termino: '+it);ok(JSON.stringify(Object.entries(armado(...it)).sort())===JSON.stringify(Object.entries(p.cartas).sort()),'piezas '+JSON.stringify(p.cartas));
-      const q=p.s;ok(q.bad<=96&&q.as<=1.85+1e-9&&q.crit<=.6+1e-9&&q.haste<=90&&q.vida<=900&&q.robo<=.12+1e-9&&q.hab<=175&&q.msPct<=.25,'sobrepoder '+JSON.stringify(q));ns.push(n)}
+      const q=p.s;ok(q.bad<=96&&q.as<=1.85+1e-9&&q.crit<=.6+1e-9&&q.haste<=100&&q.vida<=900&&q.robo<=.12+1e-9&&q.hab<=175&&q.msPct<=.25,'sobrepoder '+JSON.stringify(q));ns.push(n)}
     ok(Math.max(...ns)<=24,'termina en '+Math.max(...ns));R.info=(R.info||'')+` primer item en oleada ${Math.min(...pr)}-${Math.max(...pr)}, build completa en ${Math.min(...ns)}-${Math.max(...ns)}`});
   P('23b botas y premios',()=>{
     const arma=()=>{let n=0;while(G.p.meta&&n++<9){G.ola=1;repartir();while(G.manos[0]&&G.manos[0].tipo==='pieza')T.elegir(0)}};
@@ -9145,10 +9150,10 @@ function pruebas(){
     const a=g(1,[]),b=g(13,I.slice(0,2)),c=g(16,I.slice(0,3)),d=g(21,I);ok(a<=6.01&&b>c&&c>d&&d<a*.75,'golpes '+[a,b,c,d].map(x=>x.toFixed(1)));ok(arm(['espectro']).poder===0,'el primero no da poder');
     T.vacio(0,1,{cartas:{cargado:1,mordida:1}});const e=T.crear('linea',1400,1100);e.vida=e.max=1e6;T.paso(1);const w=e.vida;danar(e,100,'E');ok(w-e.vida===115,'poder 15 %: '+(w-e.vida))});
   P('35 v21: la simulacion es la de v20 con la misma semilla, aunque se dibuje cada cuadro',()=>{
-    const REF=[[1, 13, 7, "mago", 1500, -1689749683], [2, 8, 42, "cazadora", 1500, -1593351939], [1, 10, 11, "cazadora", 1200, 920296964], [0, 5, 3, "mago", 1200, 972936547]],pa=pant;
+    const REF=[[1, 13, 7, "mago", 1500, -1689749683], [2, 8, 42, "cazadora", 1500, 502315988], [1, 10, 11, "cazadora", 1200, 920296964], [0, 5, 3, "mago", 1200, 1395177766]],pa=pant;
     try{REF.forEach(([d,o,sm,cp,pasos,h])=>{T.iniciar(d,o,sm,{camp:cp});G.inmortal=true;G.bot='kite';G.botR=mulberry(9);sinRender=false;
       for(let i=0;i<pasos;i++){paso();if(i%3===0){pant='juego';dibujar(1/60)}}
-      sinRender=true;ok(hash(volcar())===h,`difiere de v20: ${cp} oleada ${o} semilla ${sm}`);ok(VX.length<80&&ANC.size<40,'efectos sin tope')})}
+      sinRender=true;ok(hash(volcar())===h,`difiere de v20: ${cp} oleada ${o} semilla ${sm} `+hash(volcar()));ok(VX.length<80&&ANC.size<40,'efectos sin tope')})}
     finally{sinRender=true;pant=pa}});
   P('36 v31: cada poder de tierra suena en su momento y una sola vez',()=>{
     const X=(n,f)=>{T.vacio(0,1,{camp:'tierra'});T.jugador(700,900);const e=T.crear('linea',n,900);e.vida=e.max=1e6;T.paso(1);SFE=[];f(e);const l=SFE;SFE=null;return l},cu=(l,k)=>l.filter(q=>q[0]===k).length,hay=(l,o)=>{for(const k in o)ok(cu(l,k)===o[k],k+' sono '+cu(l,k)+' y no '+o[k]+': '+l.map(q=>q[0]+'@'+q[1].toFixed(2)))};
