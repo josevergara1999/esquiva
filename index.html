@@ -3782,7 +3782,7 @@ const OLAS=[null,['linea'],['linea','cartas'],['meteoro','linea'],['raiz','carta
 const CAMP={
   mago:    {n:'Mago',    d:['Skillshots y precisión','Cada Q que aciertas','baja tus enfriamientos'],ad:60,as0:1/.85,ratio:.625,wind:.1/.85,rango:577.5,ms:325,vida:600,vproy:2000,tipo:'jugador'},
   cazadora:{n:'Cazadora',d:['Puro kiteo con básicos','Vive de la velocidad de','ataque y del daño'],ad:59,as0:1.15,ratio:.658,wind:.137,rango:630,ms:325,vida:610,vproy:2500,tipo:'cazadora'},
-  tierra:  {n:'Maestro Tierra',d:['Cuerpo a cuerpo','Su muro tapa disparos,','aturde y se derrumba'],ad:64,as0:1.05,ratio:.6,wind:.19,rango:200,ms:330,vida:720,vproy:1e5,tipo:'tierra'} // vproy enorme: el puñetazo pega al instante
+  tierra:  {n:'Maestro Tierra',d:['Cuerpo a cuerpo','Su muro tapa disparos,','aturde y se derrumba'],ad:72,as0:1.05,ratio:.6,wind:.095,rango:200,ms:330,vida:720,vproy:1e5,tipo:'tierra'} // vproy enorme: el puñetazo pega al instante
 };
 const KITS={
   mago:{
@@ -3833,7 +3833,7 @@ const CARTAS={
   avalancha:{t:'item',n:'Avalancha',     v:'+30 %',d:'de daño con el muro y sus trozos',g:'avalancha',c:'tierra',r:{eco:4,filo:2,corazon:1},s:{ava:.3}},
   cantera: {t:'item', n:'Cantera',       v:'+20 %',d:'Muro y Gancho más seguidos',  g:'cantera', c:'tierra',r:{reloj:4,corazon:2},s:{hasteWE:20}},
   piel:    {t:'item', n:'Piel de montaña',v:'160', d:'de escudo al aturdir (antes 80)',g:'piel',   c:'tierra',r:{corazon:4,filo:2},s:{esc:80}},
-  nudillos:{t:'item', n:'Nudillos de obsidiana',v:'3 %',d:'de tu vida máxima en cada puñetazo',g:'nudillos',c:'tierra',r:{filo:4,pulso:2,corazon:1},s:{nud:.03}},
+  nudillos:{t:'item', n:'Nudillos de obsidiana',v:'4 %',d:'de tu vida máxima en cada puñetazo',g:'nudillos',c:'tierra',r:{filo:4,pulso:2,corazon:1},s:{nud:.04}},
   cronos:  {t:'item', n:'Cronómetro',    v:'+20 %',d:'todas tus habilidades más seguidas',g:'haste',r:{reloj:4,corazon:2},s:{haste:20}},
   botas:   {t:'base', n:'Botas',         v:'+25',  d:'de velocidad al caminar',    g:'bota', s:{msP:25}},
   rapidas: {t:'bota', n:'Veloces',       v:'+10 %',d:'de velocidad al caminar',    g:'bota', s:{msP:25,msPct:.1}},
@@ -4374,7 +4374,7 @@ function apuntar(e,tipo,extra=0){
    Regla: el mago y la Cazadora no se enteran. Todo campo nuevo vive en el jugador de tierra o en G.muros, y G.muros solo existe mientras hay un muro en pie.
    Muro = capsula: segmento centrado en (x,y), perpendicular a (nx,ny), medio largo l y radio MT.R. Uno por jugador.
    Es solido para su dueño, para los enemigos y para el rival del duelo; el compañero de coop lo cruza. */
-const MT={L:170,R:30,DUR:5,VEMP:1500,DEMP:650,QUEDA:2.5,DW:120,ST:1.2,DQ:90,DS:45,DR:30,NR:12,TR:.17,ESC:80,TESC:3,GAN:3.5,FRE:.5,VR:2100,C:'#d9a441'};
+const MT={L:170,R:30,DUR:5,VEMP:1500,DEMP:650,QUEDA:2.5,DW:155,ST:1.2,DQ:115,DS:58,DR:40,NR:12,TR:.17,ESC:80,TESC:3,GAN:3.5,FRE:.5,VR:2100,C:'#d9a441'};
 const holgT=(x,y)=>G.abierto?Math.min(x-ABRE[0],ABRE[2]-x,y-ABRE[1],ABRE[3]-y):holgura(x,y);
 const muroDe=j=>G.muros?G.muros.find(m=>m.j===j)||null:null;
 const puntas=m=>[m.x-m.ny*m.l,m.y+m.nx*m.l,m.x+m.ny*m.l,m.y-m.nx*m.l];
@@ -4709,6 +4709,19 @@ function viajar(p,m,tx,ty){
   reiniciarQ(p);m.fin=Math.max(m.fin,ts+q/VJ.V+MT.QUEDA);
   p.drag={t0:t,t1:ts,x0:p.x,y0:p.y,x1:f[0],y1:f[1],sal:2};p.cast={h:'V',a,tx,ty,t0:t,ts,fin:ts+q/VJ.V+.1,m:m.id,u:c.u,g,q,ya:0,h0,g0};p.ang=b;sonT('tMa',p.x,p.y);return true;
 }
+const VC={MIN:120,ANT:.3,POS:.15,V:900}; // v43: colgado de la cadena
+function montarCad(p,m){
+  const t=G.t,g=ladoT(m,p.x,p.y)>=0?1:-1,u=clamp(p.gan.u,-m.l+45,m.l-45),v=m.mv,k=Math.min(VC.V*VJ.SUB,v.q),f=frenteV(m,{u,g}),x1=f[0]+v.dx*k,y1=f[1]+v.dy*k;
+  if(!libreT(p,f[0],f[1],RJ)){p.no=[t,2];son('error');return false}
+  v.v=VC.V;const ts=t+VJ.SUB,fin=ts+Math.max(0,v.q-k)/VC.V;m.fin=Math.max(m.fin,fin+VC.POS+MT.QUEDA);p.gan.t=fin+VC.POS+.5;
+  reaccion();cancelarWind(true);p.drag={t0:t,t1:ts,x0:p.x,y0:p.y,x1,y1,sal:1};
+  p.cast={h:'V',cad:1,a:Math.atan2(v.dy,v.dx),tx:x1,ty:y1,t0:t,ts,fin:fin+VC.POS+.5,m:m.id,u,g,q:v.q,ya:0,h0:0,g0:0};p.ang=Math.atan2(m.ny*g,m.nx*g);sonT('tMa',p.x,p.y);return true;
+}
+function bajarCad(p){p.gan=null;bajarV(p)}
+function romperCad(p,c){ // la patada al llegar: vuela arriba y abajo a la vez, hacia el otro lado
+  const m=G.muros&&G.muros.find(q=>q.id===c.m);bajarCad(p);if(!m)return;const q={m:m.id,u:c.u,a:Math.atan2(-m.ny*c.g,-m.nx*c.g)};
+  voleaMuro(p,q,1);voleaMuro(p,q,2);tfx({k:'tgolpe',x:m.x,y:m.y,z:100,ang:q.a,r:110,d:.45});sonT('tWg',p.x,p.y);
+}
 function bajarV(p){const c=p.cast;p.cast=null;const l=libreT(p,p.x,p.y,RJ)?null:sueloM(p,p.x,p.y,c.a);if(l){p.x=l[0];p.y=l[1]}tocarSuelo(p)}
 function tocarSuelo(p){
   tfx({k:'tpisa',x:p.x,y:p.y,r:110,d:.4});sonT('tCa',p.x,p.y);
@@ -4739,14 +4752,17 @@ function pasoMonta(p){
     p.drag={t0:t,t1:t+PD.VOL,x0:p.x,y0:p.y,x1:f[0],y1:f[1],sal:2};c.fin=p.drag.t1;quitarPiedra(s,'K');tfx({k:'tgolpe',x:p.x+ca*50,y:p.y+sa*50,z:40,ang:c.a,r:60,d:.34});sonT('tWg',p.x,p.y);sonT('tMt',p.x,p.y);
   }else if(c.h==='V'){
     const m=G.muros&&G.muros.find(q=>q.id===c.m);if(!m){p.cast=null;tocarSuelo(p);return}
-    if(t>=c.ts-1e-9&&!c.ya){c.ya=1;m.emp=1;m.mv={dx:Math.cos(c.a),dy:Math.sin(c.a),q:c.q,ya:[],v:VJ.V,r:p.j};tfx({k:'tempuje',j:p.j,id:m.id,ang:c.a,d:.3});sonT('tWe',m.x,m.y);sonT('tWg',m.x,m.y)}
+    if(c.cad){ // v43: colgado de la cadena: el muro ya venia empujado
+      if(!c.ya&&t>=c.ts-1e-9){c.ya=1;if(m.mv)m.mv.r=p.j}
+      if(c.ya&&!m.mv){if(!c.par)c.par=t;if(c.qt&&c.qt>=c.par-VC.ANT-1e-9)romperCad(p,c);else if(c.qt||t>=c.par+VC.POS-1e-9)bajarCad(p)}
+    }else if(t>=c.ts-1e-9&&!c.ya){c.ya=1;m.emp=1;m.mv={dx:Math.cos(c.a),dy:Math.sin(c.a),q:c.q,ya:[],v:VJ.V,r:p.j};tfx({k:'tempuje',j:p.j,id:m.id,ang:c.a,d:.3});sonT('tWe',m.x,m.y);sonT('tWg',m.x,m.y)}
     else if(c.ya&&!m.mv)bajarV(p);
   }
 }
 /* ============ v36: PATADAS DE ROCA y COZ AL MURO (simulacion) ============
    La Q arma botas de roca: p.pat={n: patadas que quedan, t: hora en que se caen}. Los 2 basicos siguientes son patadas (p.wind.pt 1 o 2): la bota que pega se rompe.
    Junto a su propio muro la Q es una coz: escopeta de esquirlas por el otro lado. El muro queda debil (m.deb) y sigue en pie; una segunda coz lo bota. */
-const PT={DUR:5,SIG:2,D:[45,70],RG:90,LEN:2.3,QM:130,PEG:22,PRE:.46,K1:.58,IR:.16,DX:20};
+const PT={DUR:5,SIG:2,D:[60,90],RG:90,LEN:2.3,QM:130,PEG:22,PRE:.46,K1:.58,IR:.16,DX:20};
 function muroQ(p,tx,ty){ // el muro que patearia la Q: suyo, quieto, cerca y hacia donde apunta (sin punto, basta con que este cerca)
   const m=muroDe(p.j);if(!m||m.mv||p.gan)return null;
   const g=dMuro(m,p.x,p.y)-MT.R-RJ;if(g>(G.t<p.raiz?PT.PEG+20:PT.QM))return null;
@@ -4782,6 +4798,7 @@ function pulsarTierra(h,tx,ty,deBuf){
   const ocup=!!p.cast||t<p.stun||t<p.sil,m=muroDe(p.j);
   if(p.met){if(h==='R'&&!p.met.lz){p.met.x=tx;p.met.y=ty;p.met.pide=1;return true}if(h!=='F')return false}
   {const c=surfea(p);if(c){if(h==='E'){c.tx=tx;c.ty=ty;return true}if(h==='Q'){c.q=1;return true}return false}} // v34: arriba de la piedra, E gira y Q patea
+  {const c=p.cast;if(c&&c.h==='V'&&c.cad){if(h==='Q'&&!c.qt){c.qt=t;if(c.par)romperCad(p,c);return true}son('error');return false}} // v43: colgado de la cadena solo vale la Q, un intento
   if(h==='W'&&volT(p)){ // v34: W justo al tocar el muro: se afirma adelante y viaja con el. Mismo intento unico que el Meteoro
     if(!m||p.drag.no){son('error');return false}
     if(restoV(m)<VJ.MIN){p.no=[t,6];son('error');return false}
@@ -4801,6 +4818,7 @@ function pulsarTierra(h,tx,ty,deBuf){
     if(!g)p.gan=null;
     else{
       if(ocup||t<p.raiz){if(!deBuf)p.buf={h,tx,ty,t};return false}
+      if(g.mv&&g.mv.r===undefined&&g.mv.q>=VC.MIN&&t>=p.raiz)return montarCad(p,g); // v43: el muro va empujado: te cuelgas de la cadena y viajas con el
       if(g.mv){g.rest=g.mv.q;g.mv=null;cortaT('tWe');sonT('tWp',g.x,g.y);tfx({k:'tpolvo',x:g.x,y:g.y,nx:g.nx,ny:g.ny,l:g.l,d:.5})} // la cadena se tensa y lo clava: las manos necesitan donde apoyarse
       const c=caidaT(p,g);if(!c){p.no=[t,2];son('error');return false}
       const a=Math.atan2(c[1]-p.y,c[0]-p.x),D=saltoV(p,g,c,t);g.fin=Math.max(g.fin,D.t1+.1);
@@ -8119,7 +8137,7 @@ function dibujar(dt){
 /* ============ ONLINE ============
    Los dos PC corren la misma simulacion (es determinista) y solo se mandan las ordenes de cada uno, unos cuadros por adelantado.
    Cada segundo comparan una huella del estado; si difiere, el anfitrion manda el suyo completo y siguen. */
-const VER='42',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
+const VER='43',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
 const RED={on:false,est:'inicio',host:false,yo:0,peer:null,con:null,cod:'',msg:'',modo:'coop',dif:0,camps:['mago','mago'],ret:4,rtt:0,ep:0,ac:0,cola:[],mias:new Map(),suyas:new Map(),hMia:new Map(),hSuya:new Map(),tRec:0,trozos:[],elig:null,resinc:0,copiado:-9999};
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return h};
 function volcar(){return JSON.stringify({g:G,r:G.rng.s(),c:G.js.map(p=>p.g_rngC.s())},(k,v)=>k==='T'||k==='def'||k==='kit'||k==='p'||typeof v==='function'?undefined:v)}
@@ -8768,36 +8786,36 @@ function pruebas(){
     const perdio=e=>e.max-e.vida;
     const con=(j,f)=>{activar(G.js[j]);const r=f();activar(G.js[LOCAL]);return r};
     const libre=u=>(!G.muros||hondoT(u,u.x,u.y,u.r)<=8)&&holgT(u.x,u.y)>=u.r-2;
-    P('T1 puñetazo: 64, de cerca y alternando puños',()=>{const p=TI(),e=mono(950,900);ok(CAMP.tierra.vida===720&&p.max===720&&rangoDe(p)===200,'ficha');T.ataque(950,900);T.paso(14);ok(perdio(e)===64,'daño '+perdio(e));ok(p.pu===1,'no cambio de puño');T.paso(60);ok(perdio(e)===128,'segundo '+perdio(e));ok(p.pu===0,'no volvio al otro puño');
+    P('T1 puñetazo: 64, de cerca y alternando puños',()=>{const p=TI(),e=mono(950,900);ok(CAMP.tierra.vida===720&&p.max===720&&rangoDe(p)===200,'ficha');T.ataque(950,900);T.paso(14);ok(perdio(e)===72,'daño '+perdio(e));ok(p.pu===1,'no cambio de puño');T.paso(60);ok(perdio(e)===144,'segundo '+perdio(e));ok(p.pu===0,'no volvio al otro puño');
       const q=TI(),f=mono(1300,900);T.ataque(1300,900);T.paso(20);ok(perdio(f)===0&&q.x>800,'pego de lejos')});
     P('Q1 tornado: la Q arma 2 botas y el siguiente basico es UN tornado con 2 patadas en el aire',()=>{
       let p=TI(),e=mono(950,900);const t=G.t;ok(T.tecla('Q',950,900)&&!p.cast&&p.pat,'no sale');ok(Math.abs(p.cd.Q-t-5)<1e-9,'cd');T.paso(13);ok(p.pat&&p.pat.n===2&&!G.ps.length&&!perdio(e),'no armo o disparo algo');ok(rangoDe(p)===290,'alcance');
-      T.ataque(950,900);T.paso(1);ok(p.wind&&p.wind.pt===2,'no es tornado');let n=0;while(!perdio(e)&&n++<60)T.paso(1);ok(perdio(e)===109&&p.pat&&p.pat.n===1&&p.wind&&p.wind.pt===2,'la 1a patada no fue en el aire del mismo giro '+perdio(e));ok(!(e.lF>G.t)&&p.rq>G.t,'la primera no frena, pero vale para reiniciar');
-      n=0;while(perdio(e)<120&&n++<60)T.paso(1);ok(perdio(e)===109+134&&!p.pat,'segunda '+perdio(e));ok(n>=4&&n<=16,'entre patadas '+n);ok(e.lF>G.t+1.5,'no frena');ok(rangoDe(p)===200,'alcance despues');n=0;const v=perdio(e);while(perdio(e)===v&&n++<90)T.paso(1);ok(perdio(e)===v+64,'el siguiente es un puñetazo');
-      p=TI();e=mono(950,900);T.tecla('Q',950,900);T.paso(13);T.ataque(950,900);n=0;while(!perdio(e)&&n++<60)T.paso(1);T.click(300,900);T.paso(30);ok(perdio(e)===243&&!p.pat,'moverse en el aire corto la 2a patada '+perdio(e))});
+      T.ataque(950,900);T.paso(1);ok(p.wind&&p.wind.pt===2,'no es tornado');let n=0;while(!perdio(e)&&n++<60)T.paso(1);ok(perdio(e)===132&&p.pat&&p.pat.n===1&&p.wind&&p.wind.pt===2,'la 1a patada no fue en el aire del mismo giro '+perdio(e));ok(!(e.lF>G.t)&&p.rq>G.t,'la primera no frena, pero vale para reiniciar');
+      n=0;while(perdio(e)<294&&n++<60)T.paso(1);ok(perdio(e)===132+162&&!p.pat,'segunda '+perdio(e));ok(n>=4&&n<=16,'entre patadas '+n);ok(e.lF>G.t+1.5,'no frena');ok(rangoDe(p)===200,'alcance despues');n=0;const v=perdio(e);while(perdio(e)===v&&n++<90)T.paso(1);ok(perdio(e)===v+72,'el siguiente es un puñetazo');
+      p=TI();e=mono(950,900);T.tecla('Q',950,900);T.paso(13);T.ataque(950,900);n=0;while(!perdio(e)&&n++<60)T.paso(1);T.click(300,900);T.paso(30);ok(perdio(e)===294&&!p.pat,'moverse en el aire corto la 2a patada '+perdio(e))});
     P('Q1b las botas duran 5 s, cancelar antes de despegar no las gasta',()=>{
       let p=TI();T.tecla('Q',950,900);T.paso(13);T.paso(285);ok(p.pat,'duro menos');T.paso(20);ok(!p.pat&&rangoDe(p)===200,'duro mas');
       p=TI();let e=mono(950,900);T.tecla('Q',950,900);T.paso(13);T.ataque(950,900);T.paso(4);T.click(300,900);T.paso(3);ok(!p.wind&&p.pat&&p.pat.n===2&&!perdio(e),'cancelar gasto la bota');
-      p=TI();e=mono(950,900);T.ataque(950,900);T.paso(14);ok(perdio(e)===64,'puñetazo');T.tecla('Q',950,900);T.paso(13);T.ataque(950,900);{let n=0;while(perdio(e)===64&&n++<60)T.paso(1)}ok(perdio(e)===64+109,'no reinicio el basico: '+perdio(e))});
+      p=TI();e=mono(950,900);T.ataque(950,900);T.paso(14);ok(perdio(e)===72,'puñetazo');T.tecla('Q',950,900);T.paso(13);T.ataque(950,900);{let n=0;while(perdio(e)===72&&n++<60)T.paso(1)}ok(perdio(e)===72+132,'no reinicio el basico: '+perdio(e))});
     P('Q2 tornado al muro: la 1a patada vuela la parte de arriba y la 2a la de abajo',()=>{
       const pos=x=>{const p=TI();muro(1050,900);T.jugador(x,900);return p};
       let p=pos(850),m=muroDe(0);const a=mono(1180,900),f=mono(1750,900),t=G.t;ok(T.tecla('Q',1500,900)&&p.cast.h==='Q3','no es tornado al muro');ok(Math.abs(p.cd.Q-t-5)<1e-9,'cd');T.paso(8);ok(!G.ps.length&&!m.deb,'antes de tiempo');
       let n=0;while(!m.deb&&n++<40)T.paso(1);ok(m.deb===1&&muroDe(0)===m,'la 1a no volo la parte de arriba');ok(G.ps.some(s=>s.k==='TS')||perdio(a)>0,'sin esquirlas arriba');ok(Math.abs(p.x-(1050-30-65-22))<1,'no se acerco '+p.x);
       n=0;while(muroDe(0)&&n++<40)T.paso(1);ok(!muroDe(0),'la 2a no volo la de abajo');ok(n>=4&&n<=16,'entre patadas '+n);ok(!p.pat,'ademas armo botas');
-      T.paso(40);ok(perdio(a)>=90&&perdio(a)<=260&&a.lF>G.t,'de cerca '+perdio(a));ok(!perdio(f),'alcance');ok(p.rq>G.t,'no deja reiniciar');
+      T.paso(40);ok(perdio(a)>=90&&perdio(a)<=340&&a.lF>G.t,'de cerca '+perdio(a));ok(!perdio(f),'alcance');ok(p.rq>G.t,'no deja reiniciar');
       p=pos(850);ok(T.tecla('Q',300,900)&&!p.cast&&!!p.pat,'apuntando al otro lado debe armar botas');p=pos(700);ok(T.tecla('Q',1500,900)&&!p.cast&&!!p.pat,'de lejos debe armar botas')});
     P('Q4 con botas puestas, el click al muro camina y lo patea; al enemigo, sigue siendo tornado',()=>{
       let p=TI();muro(1050,900);T.jugador(500,900);const e=mono(500,1300);ok(T.tecla('Q',300,900)&&!p.cast&&!!p.pat,'de lejos no armo botas');T.paso(13);ok(p.pat&&p.pat.n===2,'sin botas');const cq=p.cd.Q;
       T.click(1050,880);ok(p.orden&&p.orden.t==='muro','el click no apunto al muro');let n=0;while(!(p.cast&&p.cast.h==='Q3')&&n++<120)T.paso(1);ok(p.cast&&p.cast.h==='Q3','no pateo el muro '+p.x);ok(!p.pat&&p.cd.Q===cq,'botas o recarga');
       n=0;while(muroDe(0)&&n++<60)T.paso(1);ok(!muroDe(0),'no rompio el muro');ok(!perdio(e),'le pego al enemigo');
-      p=TI();muro(1050,900);T.jugador(500,900);const f=mono(700,900);T.tecla('Q',300,900);T.paso(13);T.click(700,900);ok(p.orden&&p.orden.t==='atk','al enemigo no ataco');n=0;while(!perdio(f)&&n++<80)T.paso(1);ok(perdio(f)===109,'no fue tornado '+perdio(f));ok(muroDe(0)&&!muroDe(0).deb,'toco el muro');
+      p=TI();muro(1050,900);T.jugador(500,900);const f=mono(700,900);T.tecla('Q',300,900);T.paso(13);T.click(700,900);ok(p.orden&&p.orden.t==='atk','al enemigo no ataco');n=0;while(!perdio(f)&&n++<80)T.paso(1);ok(perdio(f)===132,'no fue tornado '+perdio(f));ok(muroDe(0)&&!muroDe(0).deb,'toco el muro');
       p=TI();muro(1050,900);T.jugador(500,900);T.click(1050,880);ok(!p.orden||p.orden.t!=='muro','sin botas no debe ir a patear')});
     P('Q3 dibujo de patadas y coz en las tres calidades',()=>{const pa=pant,nv=CAL.niv;try{for(const c of [0,1,2]){CAL.niv=c;for(const g of [0,1]){const p=TI();mono(g?1250:960,900);if(g){muro(1050,900);T.jugador(850,900)}sinRender=false;pant='juego';dibujar(1/60);T.tecla('Q',1500,900);for(let i=0;i<120;i++){if(!g&&i===14)T.ataque(960,900);paso();dibujar(1/60)}sinRender=true;ok(VX.length<80,'sin tope');ok(g?!muroDe(0):!p.pat,'no paso nada')}}for(const k of ['tQ','tQ3'])ok(typeof ARTEH[k]==='function',k)}finally{sinRender=true;pant=pa;CAL.niv=nv}});
     P('T3 Muro: perpendicular, dura 5 s, enfriamiento 10 s',()=>{const p=TI(),t=G.t;ok(T.tecla('W',1050,900),'no sale');ok(Math.abs(p.cd.W-t-10)<1e-9,'cd');T.paso(20);ok(!G.muros,'salio antes de tiempo');T.paso(3);const m=muroDe(0);ok(m&&Math.abs(m.x-1050)<1&&Math.abs(m.nx-1)<1e-9&&Math.abs(m.ny)<1e-9&&m.l===MT.L,'mal puesto');
       T.paso(295);ok(muroDe(0),'duro menos de 5 s');T.paso(10);ok(!G.muros,'duro mas de 5 s');
       const q=TI();T.tecla('W',800,600);T.paso(23);const n=muroDe(0);ok(n&&Math.abs(n.ny+1)<1e-9&&Math.abs(n.y-600)<1,'hacia arriba')});
     P('T4 Empuje: 120, aturde 1,2 s una vez por enemigo, el muro queda en pie y da la Piel de piedra',()=>{const p=TI(),e=mono(1300,900),f=mono(1320,1000);const m=muro(1050,900);ok(m,'sin muro');ok(T.tecla('W',2000,900),'no empuja');ok(p.cd.W>G.t+8,'el empuje toco el enfriamiento');
-      let st=0;for(let i=0;i<60;i++){T.paso(1);if(!st&&e.stun>G.t)st=e.stun-G.t}ok(Math.abs(st-1.2)<.02,'aturde '+st);ok(perdio(e)===120&&perdio(f)===120,'daño '+perdio(e)+' '+perdio(f));
+      let st=0;for(let i=0;i<60;i++){T.paso(1);if(!st&&e.stun>G.t)st=e.stun-G.t}ok(Math.abs(st-1.2)<.02,'aturde '+st);ok(perdio(e)===155&&perdio(f)===155,'daño '+perdio(e)+' '+perdio(f));
       const n=muroDe(0);ok(n&&!n.mv&&n.emp,'el muro no quedo en pie');ok(Math.abs(n.x-1452)<35,'recorrido '+n.x);ok(n.fin-G.t>=2,'no alcanza para la R: '+(n.fin-G.t));ok(e.x>n.x&&f.x>n.x,'no los arrastro');
       ok(p.esc&&p.esc.m===80,'sin escudo');T.tecla('W',2400,900);T.paso(5);ok(!muroDe(0).mv,'se empuja dos veces');ok(T.tecla('R',2400,900),'no deja usar la R tras el empuje');T.paso(200);ok(!p.esc,'el escudo dura mas de 3 s')});
     P('T5 el muro tapa balas, cartas y ganchos; no tapa laseres ni lo que cae',()=>{
@@ -8816,7 +8834,7 @@ function pruebas(){
       b.x=1200;b.orden={t:'dir',dx:-1,dy:0};T.paso(12);ok(b.x>=1050+MT.R+RJ-1,'el rival atraveso: '+b.x);ok(libre(b)&&libre(a),'alguien quedo dentro')});
     P('T8 Derrumbe: sin muro no se gasta; con muro, 12 trozos de 30 mientras camina; enfriamiento 30 s',()=>{const p=TI(),e=mono(1400,900);ok(T.tecla('R',1500,900)===false,'salio sin muro');ok(p.cd.R===0&&!p.cast&&p.no&&p.no[1]===0,'se gasto o no aviso');
       muro(1050,900);const t=G.t;ok(T.tecla('R',1500,900),'no sale con muro');ok(Math.abs(p.cd.R-t-30)<1e-9,'cd');T.paso(19);ok(!G.muros&&p.der&&p.der.n===11,'no rompio el muro');p.orden={t:'dir',dx:-1,dy:0};const x=p.x;T.paso(60);ok(p.x<x-200,'no puede caminar');ok(p.der,'se corto al caminar');p.orden=null;
-      T.paso(120);ok(!p.der,'no termino');ok(perdio(e)===360,'daño total '+perdio(e));ok(T.tecla('R',1500,900)===false,'se puede repetir sin muro')});
+      T.paso(120);ok(!p.der,'no termino');ok(perdio(e)===480,'daño total '+perdio(e));ok(T.tecla('R',1500,900)===false,'se puede repetir sin muro')});
     P('T9 Gancho y voltereta: cae siempre al otro lado, nunca dentro del muro (cancha abierta)',()=>{let n=0;
       for(let i=0;i<12;i++)for(const d of [190,300,420])for(const off of [-120,0,120]){
         const p=TI();T.jugador(1600,900);const g=i*TAU/12+.1,m=muro(1600+Math.cos(g)*d,900+Math.sin(g)*d);if(!m)continue;const t=G.t;
@@ -8848,15 +8866,15 @@ function pruebas(){
       for(const k of ['tQ','tQ2','tS','tK','tV','tW','tW2','tE','tE2','tR'])ok(typeof ARTEH[k]==='function','sin icono '+k);
       ok(!('ava' in calcular('mago',{},null))&&!('nud' in calcular('cazadora',{},null)),'el mago recibio estadisticas de tierra');
       const prueba=(cartas)=>{const p=TI({cartas});const e=mono(1300,900);muro(1050,900);T.tecla('W',2000,900);T.paso(40);const w=perdio(e);const esc=p.esc?p.esc.m:0;T.tecla('R',2400,900);T.paso(260);return {p,w,tr:(perdio(e)-w)/12,esc}};
-      let o=prueba({});ok(o.w===120&&o.tr===30&&o.esc===80,'base '+JSON.stringify([o.w,o.tr,o.esc]));
-      o=prueba(armado('avalancha'));ok(o.p.s.ava===.3&&o.w===Math.round(120*1.3+56)&&Math.abs(o.tr-Math.round(30*1.3+56/12))<1e-9,'avalancha '+o.w+' '+o.tr);
-      o=prueba({...armado('avalancha'),L_avalancha:1});ok(Math.abs(o.p.s.ava-.6)<1e-9&&o.w===Math.round((120*1.6+56)*(1+o.p.s.poder)),'alud '+o.w);
+      let o=prueba({});ok(o.w===155&&o.tr===40&&o.esc===80,'base '+JSON.stringify([o.w,o.tr,o.esc]));
+      o=prueba(armado('avalancha'));ok(o.p.s.ava===.3&&o.w===Math.round(155*1.3+56)&&Math.abs(o.tr-Math.round(40*1.3+56/12))<1e-9,'avalancha '+o.w+' '+o.tr);
+      o=prueba({...armado('avalancha'),L_avalancha:1});ok(Math.abs(o.p.s.ava-.6)<1e-9&&o.w===Math.round((155*1.6+56)*(1+o.p.s.poder)),'alud '+o.w);
       o=prueba(armado('piel'));ok(o.esc===160,'piel '+o.esc);o=prueba({...armado('piel'),L_piel:1});ok(o.esc===260,'cordillera '+o.esc);
       let p=TI({cartas:armado('cantera')});ok(Math.abs(cdDe('W')-10*100/154)<1e-9&&Math.abs(cdDe('E')-12*100/154)<1e-9&&Math.abs(cdDe('Q')-5*100/134)<1e-9&&Math.abs(cdDe('R')-30*100/134)<1e-9,'cantera');
       p=TI({cartas:{...armado('cantera'),L_cantera:1}});ok(Math.abs(cdDe('W')-10*100/184)<1e-9,'cantera viva');
       const pun=(cartas)=>{const p=TI({cartas}),e=mono(950,900);T.ataque(950,900);T.paso(14);return [perdio(e),p]};
-      let [d,q]=pun(armado('nudillos'));ok(d===Math.round(q.s.ad+q.max*.03)&&q.max===780&&q.s.ad===84,'nudillos '+d);
-      [d,q]=pun({...armado('nudillos'),L_nudillos:1});ok(d===Math.round((q.s.ad+q.max*.06)*(1+q.s.poder)),'volcan '+d);
+      let [d,q]=pun(armado('nudillos'));ok(d===Math.round(q.s.ad+q.max*.04)&&q.max===780&&q.s.ad===92,'nudillos '+d);
+      [d,q]=pun({...armado('nudillos'),L_nudillos:1});ok(d===Math.round((q.s.ad+q.max*.07)*(1+q.s.poder)),'volcan '+d);
       for(let i=0;i<4;i++){const [c,b]=EQUIPO.tierra[i];const s=calcular('tierra',c,b);ok(s.max>=720,'equipo '+i)}});
     P('T14 copiar y restaurar a mitad de cada habilidad',()=>{
       const casos={Wcast:()=>{T.tecla('W',1050,900);T.paso(8)},muro:()=>{muro(1050,900)},empuje:()=>{muro(1050,900);T.tecla('W',2000,900);T.paso(20)},Q:()=>{T.tecla('Q',1500,900);T.paso(13);T.ataque(1300,900);T.paso(60)},coz:()=>{muro(1050,900);T.jugador(850,900);T.tecla('Q',1500,900);T.paso(20)},gancho:()=>{muro(1050,900);T.tecla('E',1050,900);T.paso(14)},
@@ -8864,11 +8882,11 @@ function pruebas(){
         R:()=>{muro(1050,900);T.tecla('R',1500,900);T.paso(50)},escudo:()=>{muro(1050,900);T.tecla('W',2000,900);T.paso(40)}};
       for(const k in casos){const p=TI();const e=T.crear('linea',1300,900);e.ia=true;T.crear('cono',1400,1100).ia=true;casos[k]();const s=volcar();T.paso(200);const A=volcar();restaurar(s);activar(G.js[LOCAL]);T.paso(200);ok(volcar()===A,'difiere: '+k)}});
     P('T15 determinismo: partidas del bot con el Maestro Tierra (solo, coop y duelo)',()=>{
-      const f=(modo,js,n)=>{nuevo(modo,1,{semilla:77,inicio:true,ola:3,js});G.bot='kite';G.botR=mulberry(5);let usos=0,mu=0;for(let i=0;i<n&&!G.fin;i++){if(modo==='duelo'&&G.fase!=='ola')cadaJ(()=>{G.manos=[]});if(G.manos&&G.manos.length)cadaJ(()=>{while(G.manos.length)elegir(0)});T.paso(1);if(G.muros)mu++;for(const u of G.js)if(!u.caido&&!u.drag)ok(libre(u),'jugador atrapado en '+modo+' n='+G.n)}return [volcar(),mu,G.js[0].cd.Q>0]};
+      const f=(modo,js,n)=>{nuevo(modo,1,{semilla:77,inicio:true,ola:3,js});G.bot='kite';G.botR=mulberry(5);let usos=0,mu=0;for(let i=0;i<n&&!G.fin;i++){if(modo==='duelo'&&G.fase!=='ola')cadaJ(()=>{G.manos=[]});if(G.manos&&G.manos.length)cadaJ(()=>{while(G.manos.length)elegir(0)});T.paso(1);if(G.muros)mu++;if(G.js[0].cd.Q>G.t)usos=1;for(const u of G.js)if(!u.caido&&!u.drag)ok(libre(u),'jugador atrapado en '+modo+' n='+G.n)}return [volcar(),mu,usos]};
       for(const [modo,js,n] of [['olas',[{camp:'tierra'}],5000],['olas',[{camp:'tierra'},{camp:'cazadora'}],4000],['olas',[{camp:'mago'},{camp:'tierra'}],3000],['duelo',[{camp:'tierra'},{camp:'mago'}],3000],['duelo',[{camp:'tierra'},{camp:'tierra'}],3000]]){
         const a=f(modo,js,n),b=f(modo,js,n);ok(a[0]===b[0],'difiere '+modo+' '+js.map(q=>q.camp));ok(a[1]>30&&a[2],'el bot no uso el kit en '+modo+' '+js.map(q=>q.camp)+': '+a[1])}});
     P('T16 jefes: el muro no los arrastra y el aturdimiento respeta sus inmunidades',()=>{const p=TI(),e=T.crear('J:carcelero',1300,900);e.vida=e.max=1e6;const x=e.x;muro(1050,900);T.tecla('W',2000,900);let st=0;for(let i=0;i<60;i++){T.paso(1);if(!st&&e.stun>G.t)st=e.stun-G.t}
-      ok(Math.abs(e.x-x)<1,'arrastro al jefe');ok(Math.abs(st-.6)<.02,'aturdimiento del jefe '+st);ok(perdio(e)===120,'daño');const m=muroDe(0);ok(m&&!m.mv&&m.x<e.x,'el muro no se detuvo en el jefe');
+      ok(Math.abs(e.x-x)<1,'arrastro al jefe');ok(Math.abs(st-.6)<.02,'aturdimiento del jefe '+st);ok(perdio(e)===155,'daño');const m=muroDe(0);ok(m&&!m.mv&&m.x<e.x,'el muro no se detuvo en el jefe');
       const q=TI(),f=mono(1300,900);f.inv=G.t+9;muro(1050,900);T.tecla('W',2000,900);T.paso(40);ok(f.stun<=G.t&&perdio(f)===0&&!q.esc,'un inmune no debia aturdirse ni dar escudo')});
     P('T17 el mago y la Cazadora siguen sin enterarse',()=>{for(const cp of ['mago','cazadora']){T.iniciar(1,6,9,{camp:cp});G.bot='kite';G.botR=mulberry(3);T.paso(2500);ok(!('muros' in G),'G.muros con '+cp);for(const k of ['pu','esc','gan','der','no','uT','tR'])ok(!(k in G.p),k+' en '+cp);for(const k of ['ava','hasteWE','esc','nud'])ok(!(k in G.p.s),'s.'+k+' en '+cp)}});
     /* ---- v26: Meteoro y reinicio de la Grieta ---- */
@@ -8887,11 +8905,11 @@ function pruebas(){
       ok(p.cd.R<=G.t&&muroDe(0)&&!p.met,'gasto algo');ok(p.no[1]===(v<0?3:4),'aviso');if(v<0){toque(p,2);ok(!T.tecla('R',1500,900)&&!p.met,'dejo reintentar')}T.paso(60);ok(!p.drag&&libre(p),'mal aterrizaje');ok(T.tecla('R',1500,900),'el Derrumbe quedo bloqueado')}ok(n>25&&bien>=8&&bien<=11,bien+' cuadros de '+n)});
     P('V2 online: cuenta lo que se veia al apretar, con cualquier retardo',()=>{const on=RED.on,ret=RED.ret;try{for(const r of [3,7,12,20])for(const v of [-.06,0,.06,.12,.17]){const p=TI();mono(1500,900);muro(1050,900);T.tecla('E',1050,900);T.paso(30);RED.on=true;RED.ret=r;T.tecla('E',0,0);const d=p.drag;while(G.t<d.tc+v+r*DT-1e-6&&p.drag)T.paso(1);const x=p.drag&&T.tecla('R',1500,900);ok(!!x===(v>=0&&v<.13),'ret '+r+' v '+v);RED.on=false}}finally{RED.on=on;RED.ret=ret}});
     P('V3 el salto es continuo y las manos quedan sobre el muro',()=>{for(const X of [1010,1050,1200]){const p=TI();muro(X,900);T.tecla('E',X,900);T.paso(30);if(!p.gan)continue;T.tecla('E',0,0);const d=p.drag;let x=p.x,h=0,g=0;while(p.drag){T.paso(1);if(!p.drag)break;const a=alturaV(d,G.t),b=giroV(d,G.t);ok(p.x>=x&&p.x-x<34,'tiron '+(p.x-x));ok(Math.abs(a-h)<.16&&b>=g-1e-9&&b-g<.5,'salto de pose '+(a-h)+' '+(b-g));x=p.x;h=a;g=b}ok(g>5,'no dio la vuelta')}});
-    P('M6 la W reinicia la Q solo si la patada acerto',()=>{const pega=()=>{const p=TI(),e=mono(950,900);T.tecla('Q',950,900);T.paso(13);T.ataque(950,900);{let n=0;while(perdio(e)<243&&n++<60)T.paso(1)}ok(perdio(e)===243,'no pego '+perdio(e));return p};
+    P('M6 la W reinicia la Q solo si la patada acerto',()=>{const pega=()=>{const p=TI(),e=mono(950,900);T.tecla('Q',950,900);T.paso(13);T.ataque(950,900);{let n=0;while(perdio(e)<294&&n++<60)T.paso(1)}ok(perdio(e)===294,'no pego '+perdio(e));return p};
       let p=pega();ok(p.cd.Q>G.t+3,'cd');T.tecla('W',600,900);ok(p.cd.Q<=G.t,'la W no la reinicio');T.paso(23);ok(T.tecla('Q',950,1300),'no deja usarla');ok(p.cd.Q>G.t+4,'cd nuevo');
       p=TI();T.tecla('Q',1400,900);T.paso(45);T.tecla('W',1050,900);T.paso(30);ok(p.cd.Q>G.t,'se reinicio sin acertar');
       p=pega();p.orden=null;p.pat=null;T.paso(150);T.tecla('W',600,900);ok(p.cd.Q>G.t,'se reinicio tarde')});
-    P('M7 duelo: frena, pega 60 % y en el aire es intocable',()=>{nuevo('duelo',0,{semilla:3,js:[{camp:'tierra'},{camp:'mago'}]});cadaJ(()=>{G.manos=[]});G.fase='ola';G.reloj=60;const [a,b]=G.js;a.x=800;a.y=900;b.x=950;b.y=900;con(0,()=>pulsar('Q',950,900));T.paso(13);con(0,()=>ordenAtaque(950,900));const wq=b.vida;{let n=0;while(wq-b.vida<Math.round(109*.6)+Math.round(134*.6)&&n++<98)T.paso(1)}T.paso(2);ok(b.lento>G.t&&wq-b.vida===Math.round(109*.6)+Math.round(134*.6),'no frena o daño '+(wq-b.vida));con(0,()=>{G.p.orden=null;G.p.wind=null});b.x=1500;T.paso(1);
+    P('M7 duelo: frena, pega 60 % y en el aire es intocable',()=>{nuevo('duelo',0,{semilla:3,js:[{camp:'tierra'},{camp:'mago'}]});cadaJ(()=>{G.manos=[]});G.fase='ola';G.reloj=60;const [a,b]=G.js;a.x=800;a.y=900;b.x=950;b.y=900;con(0,()=>pulsar('Q',950,900));T.paso(13);con(0,()=>ordenAtaque(950,900));const wq=b.vida;{let n=0;while(wq-b.vida<Math.round(132*.6)+Math.round(162*.6)&&n++<98)T.paso(1)}T.paso(2);ok(b.lento>G.t&&wq-b.vida===Math.round(132*.6)+Math.round(162*.6),'no frena o daño '+(wq-b.vida));con(0,()=>{G.p.orden=null;G.p.wind=null});b.x=1500;T.paso(1);
       con(0,()=>pulsar('W',1050,900));T.paso(23);con(0,()=>pulsar('E',1050,900));T.paso(30);con(0,()=>pulsar('E',0,0));toque(a);con(0,()=>pulsar('R',1500,900));ok(a.met,'sin meteoro');const v=a.vida;con(1,()=>pulsar('Q',a.x,a.y));T.paso(40);ok(a.vida===v,'le pegaron');const w=b.vida;con(0,()=>pulsar('R',b.x,b.y));T.paso(60);ok(w-b.vida===180,'daño '+(w-b.vida))});
     P('M8 copiar y restaurar a mitad del Meteoro',()=>{for(const n of [5,30,90]){salto();T.crear('linea',1600,700).ia=true;T.tecla('R',1500,900);if(n===30){T.paso(20);T.tecla('R',1500,900)}T.paso(n);const s=volcar();T.paso(200);const A=volcar();restaurar(s);T.paso(200);ok(volcar()===A,'difiere '+n)}});
     P('M9 nadie queda atrapado y con items pega mas',()=>{const r=mulberry(9);let n=0;for(let c=0;c<60;c++){T.vacio(0,1,{camp:'tierra',mapa:true});const p=G.p;let x,y;do{x=300+r()*2800;y=100+r()*1300}while(holgura(x,y)<RJ+8);T.jugador(x,y);const g=r()*TAU;T.tecla('W',x+Math.cos(g)*280,y+Math.sin(g)*280);T.paso(23);const m=muroDe(0);if(!m)continue;T.tecla('E',m.x,m.y);T.paso(25);if(!p.gan||!T.tecla('E',0,0))continue;toque(p);ok(T.tecla('R',x+r()*900,y),'no sale');n++;if(c%2){T.paso(20);T.tecla('R',x,y)}T.paso(130);ok(!p.met&&!p.drag&&libre(p),'atrapado '+c)}ok(n>15,'casos '+n);
@@ -8977,11 +8995,18 @@ function pruebas(){
       ok(Math.abs(m.x-1700)<1,'recorrio '+(m.x-1050));ok(Math.abs(t1-t0-.71)<.04,'duro '+(t1-t0));ok(!p.cast&&!p.drag&&p.x>m.x&&libre(p)&&muroDe(0)===m&&m.emp,'no se bajo');
       p=vuelo();alToque(p);T.tecla('W',1050,2400);ok(Math.abs(p.cast.a-35*RAD)<1e-6,'desvio '+p.cast.a/RAD);p=vuelo();alToque(p);T.tecla('W',0,900);ok(Math.abs(p.cast.a)<=35*RAD+1e-6,'salio hacia atras')});
     P('VI2 si ya iba empujado sigue solo lo que le faltaba; si ya llego, no sale',()=>{
-      let p=ganc(),m=muroDe(0);m.emp=1;m.mv={dx:1,dy:0,q:400,ya:[]};T.paso(2);const q=m.mv.q;ok(T.tecla('E',m.x,900),'no salta');ok(!m.mv&&Math.abs(m.rest-q)<1e-6,'resto '+m.rest);alToque(p);const x=m.x;ok(T.tecla('W',2000,900),'no viaja');T.paso(90);ok(!p.cast&&Math.abs(m.x-x-q)<1,'recorrio '+(m.x-x)+' de '+q);
+      let p=ganc(),m=muroDe(0);m.emp=1;m.mv={dx:1,dy:0,q:400,ya:[]};T.paso(2);const q=m.mv.q;ok(T.tecla('E',m.x,900)&&p.cast&&p.cast.cad&&m.mv&&m.mv.q<=q,'v43: empujado, la E te cuelga de la cadena');
       p=ganc();m=muroDe(0);m.emp=1;ok(T.tecla('E',m.x,900),'no salta');ok(habT(p,'W')!=='V','HUD');alToque(p);ok(T.tecla('W',2500,900)===false&&p.no[1]===6&&!p.drag.no,'viajo con un muro que ya llego')});
     P('VI3 viajando arrolla, se le puede pegar, y aturdido se baja donde esta',()=>{
-      let p=vuelo();const e=mono(1500,960);alToque(p);T.tecla('W',2000,900);T.paso(80);ok(perdio(e)===120&&p.esc,'no arrolla '+perdio(e));ok(!p.cast&&libre(p),'sigue');
+      let p=vuelo();const e=mono(1500,960);alToque(p);T.tecla('W',2000,900);T.paso(80);ok(perdio(e)===155&&p.esc,'no arrolla '+perdio(e));ok(!p.cast&&libre(p),'sigue');
       p=vuelo();alToque(p);T.tecla('W',2000,900);T.paso(25);const m=muroDe(0);ok(m.mv&&!(p.inv>G.t),'es intocable');aturdir(p,1);T.paso(2);ok(!m.mv&&!p.cast&&libre(p),'el muro siguio sin el');const x=p.x;T.paso(20);ok(p.x===x,'se movio aturdido')});
+    P('C1 v43: con la cadena puesta, W y E de nuevo te cuelga atras; la Q al llegar lo rompe entero',()=>{
+      const arma=()=>{const p=TI();T.jugador(800,900);muro(1050,900);T.tecla('E',1050,900);T.paso(30);ok(p.gan,'sin gancho');ok(T.tecla('W',1500,900),'no empuja');let n=0;while(!(muroDe(0)&&muroDe(0).mv)&&n++<40)T.paso(1);ok(muroDe(0)&&muroDe(0).mv,'no se movio');ok(T.tecla('E',0,0)&&p.cast&&p.cast.cad,'no se colgo');return p};
+      let p=arma(),m=muroDe(0),x0=m.x,n=0,atras=0;while(m.mv&&n++<90){T.paso(1);if(!p.drag&&p.cast&&m.mv)atras=Math.max(atras,Math.abs(m.x-MT.R-RJ-2-p.x))}
+      ok(m.x-x0>200&&atras<1&&p.cast,'no viajo colgado atras '+(m.x-x0)+' '+atras);ok(T.tecla('Q',0,0),'Q');T.paso(2);ok(!muroDe(0)&&!p.cast&&!p.gan&&G.ps.filter(s=>s.k==='TS').length===10,'no lo rompio entero');
+      p=arma();T.paso(14);ok(T.tecla('Q',0,0),'Q temprano');n=0;while(p.cast&&n++<90)T.paso(1);ok(muroDe(0)&&!p.cast&&!p.gan,'fallo y lo rompio igual');
+      p=arma();n=0;while(p.cast&&n++<90)T.paso(1);ok(muroDe(0)&&!p.cast,'sin Q no se bajo');
+      p=arma();T.paso(20);ok(p.cast&&p.cast.cad&&!(p.inv>G.t),'intocable colgado')});
     P('VI4 en el mapa real nunca queda en una pared ni dentro del muro',()=>{const r=mulberry(33);let n=0;
       for(let c=0;c<300;c++){T.vacio(0,1,{camp:'tierra',mapa:true});const p=G.p;let x,y;do{x=200+r()*2900;y=60+r()*1500}while(holgura(x,y)<RJ+8);T.jugador(x,y);const g=r()*TAU;T.tecla('W',x+Math.cos(g)*280,y+Math.sin(g)*280);T.paso(23);const m=muroDe(0);if(!m)continue;T.tecla('E',m.x,m.y);T.paso(25);if(!p.gan||!T.tecla('E',0,0))continue;alToque(p);T.paso(Math.floor(r()*7));if(!T.tecla('W',x+(r()-.5)*3000,y+(r()-.5)*3000))continue;n++;let X=p.x,Y=p.y;
         for(let i=0;i<110;i++){T.paso(1);const d=hyp(p.x-X,p.y-Y);ok(d<60,'tiron '+d.toFixed(0)+' caso '+c+' '+i);X=p.x;Y=p.y}ok(!p.cast&&!p.drag&&libre(p),'atrapado '+c)}ok(n>80,'casos '+n)});
@@ -9009,7 +9034,7 @@ function pruebas(){
     P('N2 Maestro Tierra a 2 s: muros y combos seguidos sin quedar atrapado',()=>{const r=mulberry(4);T.vacio(0,1,{camp:'tierra',mapa:true});G.modo='practica';G.prac={tipos:['linea'],cant:0,cd2:true,vidaInf:true};const p=G.p,u={};
       for(let i=0;i<9000;i++){if(r()<.12){const k='QWERD'[Math.floor(r()*5)];if(pulsar(k,p.x+(r()-.5)*1400,p.y+(r()-.5)*1400))u[k]=(u[k]||0)+1}if(i%60===0)T.click(300+r()*2700,100+r()*1300);T.paso(1);ok(!G.muros||G.muros.length===1,'dos muros');if(!p.drag)ok(libre(p),'atrapado '+i)}
       for(const k of 'QWERD')ok(u[k]>3,k+' casi no salio '+u[k])});
-    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===3&&CAMP.tierra.n==='Maestro Tierra','CAMP');ok(VER==='42','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
+    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===3&&CAMP.tierra.n==='Maestro Tierra','CAMP');ok(VER==='43','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
       nuevo('olas',0,{camp:'nadie'});ok(G.p.camp==='mago','un personaje desconocido debia volver al mago');DATOS.camp=a});
   }
   P('5 vuelta del orbe',()=>{T.vacio(0);T.jugador(1000,1050);const e=T.crear('orbe',1780,1050),a=T.disparar(e,1000,1050);T.paso(Math.ceil(.4*60));
