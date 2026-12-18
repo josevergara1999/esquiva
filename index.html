@@ -1834,36 +1834,45 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
 })(typeof window !== 'undefined' ? window : this);
 </script>
 <script>
-/* tierra.js — Maestro Tierra low-poly de DodgersQ (v28: esqueleto de verdad y malla que se dobla). Usa el kit LP de mago.js (cargar despues).
-   Persona atletica, descalza, que pelea con artes marciales: tunica verde sin mangas con ribetes ocre, faja ancha con las puntas colgando,
-   vendas en los antebrazos y en los tobillos, cinta en la frente anudada atras y el pelo amarrado en un moño alto.
+/* tierra.js — Maestro Tierra low-poly de DodgersQ (v40: el personaje de la hoja de diseño). Usa el kit LP de mago.js (cargar despues).
+   Maestro ciego de artes marciales: sombrero conico de paja, venda sobre los ojos anudada atras, tunica larga verde oscura cruzada al pecho con
+   bordes oliva y el emblema de tierra, mangas oliva, hombrera de rocas en el hombro izquierdo, brazales y rodilleras de roca, faja ancha de cuero,
+   pantalon negro y botas negras.
 
    ESQUELETO (cada hueso es una "parte" del kit, con su padre y su pivote; LP.matrices lo arma igual que a los demas personajes):
-     raiz > pelvis > cintura > torso > cuello > cabeza > mono
-                              torso > clavIzq > brazoIzq (hombro) > anteIzq (codo) > manoIzq (muñeca)      (y lo mismo Der)
+     raiz > pelvis > cintura > torso > cuello > cabeza
+                              torso > clavIzq > brazoIzq (hombro) > anteIzq (codo) > manoIzq (muñeca)      (y lo mismo Der) · clavIzq > hombrera
             pelvis > piernaIzq (cadera) > pieIzq (rodilla) > tobIzq (tobillo) > dedIzq (punta del pie)     (y lo mismo Der)
-            pelvis > faldon > faldonF / faldonT (paño de adelante y de atras) · pelvis > cinta (puntas de la faja)
-   Piezas rigidas (se dibujan con la matriz de su hueso): pelvis, cabeza, mono, cinta, rocaIzq / rocaDer (puños de piedra) y las placas de la Piel de piedra.
-   Todo lo demas es UNA malla continua ("piel"): cada vertice sigue a dos huesos vecinos con un peso, asi codos, rodillas, cintura, hombros, muñecas y
-   tobillos se doblan sin cortes. modelo.piel.posar(matrices, salida) calcula los vertices ya doblados (en CPU, son pocos) y sus caras planas.
+            pelvis > cinta (la correa que cuelga de la faja). mono, faldon, faldonF y faldonT siguen existiendo (las poses los nombran) pero ya no llevan malla.
+   Piezas rigidas (se dibujan con la matriz de su hueso): pelvis, cabeza (con el sombrero), hombrera, cinta, rocaIzq / rocaDer (puños de piedra),
+   las placas de la Piel de piedra y las botas de roca.
+   El resto del cuerpo es UNA malla continua ("piel"): cada vertice sigue a dos huesos vecinos con un peso.
+   Los faldones de la tunica y las cintas de la venda son TELAS: mallas de particulas que simula poseTierra.tela() (ver mas abajo), solo para dibujar.
+   modelo.piel.posar(matrices, salida) calcula piel y telas ya dobladas y sus caras planas.
    Ejes y API: igual que mago.js. crearTierra({altura}) y poseTierra(nombre, t, r). */
 (function (G) {
   'use strict';
   var L = G.LP, PI = Math.PI, TAU = PI * 2, ALTO_REF = 6.0;
   var hex = L.hex, loft = L.loft, ani = L.ani, caja = L.caja, camino = L.camino, solido = L.solido, rec = L.rec, oct = L.oct,
     girar = L.girar, mover = L.mover, clave = L.clave, golpe = L.golpe, suave = L.suave;
+  /* paleta sacada de la hoja de personaje (pruebas/v40/ref): color base = el de la cara iluminada */
   var K = {
-    verde: hex('#4f8f4c'), verdeB: hex('#45813f'), verdeOsc: hex('#2f5c36'),
-    ocre: hex('#dba63f'), ocreB: hex('#bd8630'), ocreOsc: hex('#8a5f22'),
-    crema: hex('#efe3c2'), cremaB: hex('#d6c69f'),
-    piel: hex('#cf9263'), pielB: hex('#b87a4d'), pielOsc: hex('#9c6540'),
-    pelo: hex('#2b211b'), peloB: hex('#3d2f25'), ojo: hex('#20161a'), ceja: hex('#1f1814'),
-    pant: hex('#735a3c'), pantB: hex('#644d33'),
-    roca: hex('#94836a'), rocaB: hex('#7f6f59'), rocaOsc: hex('#635644'), rocaLuz: hex('#b09c7e'), ambar: hex('#f0a63c')
+    tun: hex('#47573f'), tunB: hex('#3f4e39'), tunOsc: hex('#35432f'), tunInt: hex('#262d1f'),
+    oliva: hex('#857b47'), olivaB: hex('#7a713f'), olivaLuz: hex('#928850'), olivaOsc: hex('#676035'),
+    borde: hex('#8a8049'), sisa: hex('#a39356'), solapa: hex('#9c8c54'), crema: hex('#d2c39b'), cuelloC: hex('#b3a583'),
+    cuero: hex('#70503f'), cueroB: hex('#5f4336'), cueroOsc: hex('#463127'), fajaA: hex('#62504a'), fajaLuz: hex('#86695a'), tacha: hex('#93745f'),
+    roca: hex('#a8907a'), rocaB: hex('#97806b'), rocaOsc: hex('#7a6654'), rocaLuz: hex('#b9a28b'), ambar: hex('#f0a63c'),
+    piel: hex('#d6935f'), pielB: hex('#c68654'), pielOsc: hex('#a86f45'),
+    pelo: hex('#221a14'), peloB: hex('#2d231b'), sombra: hex('#33261d'),
+    venda: hex('#7c7752'), vendaB: hex('#6f6a49'), vendaLuz: hex('#8d8862'),
+    paja: hex('#a97a52'), pajaB: hex('#9d7150'), pajaLuz: hex('#b5875e'), pajaOsc: hex('#7a583c'), punta: hex('#6a584a'),
+    pant: hex('#1f201a'), pantB: hex('#292823'), pantLuz: hex('#32302a'),
+    bota: hex('#3a3430'), botaB: hex('#45403b'), botaOsc: hex('#2a2622'), botaCorrea: hex('#5a4c41'),
+    vendaBr: hex('#3a2c22'), vendaBrB: hex('#46362a'), guante: hex('#55463b')
   };
   /* ---------- medidas del esqueleto (unidades de referencia: el personaje mide 6) ---------- */
   var CAD = 2.55, ROD = 1.40, TOB = .26, PX = .30, LM = CAD - ROD, LC = ROD - TOB;   /* cadera, rodilla, tobillo, separacion de piernas, muslo y canilla */
-  var BX = .70, HOM = 3.80, CODO = 2.98, MUN = 2.26, PUNO = 2.08, LB = HOM - CODO, LA = CODO - MUN;   /* eje del brazo, hombro, codo, muñeca, puño */
+  var BX = .54, HOM = 3.80, CODO = 2.98, MUN = 2.26, PUNO = 2.08, LB = HOM - CODO, LA = CODO - MUN;   /* eje del brazo, hombro, codo, muñeca, puño */
   var HUESOS = [
     ['pelvis', 'raiz', [0, 2.60, 0]], ['cintura', 'pelvis', [0, 2.86, 0]], ['torso', 'cintura', [0, 3.28, 0]], ['cuello', 'torso', [0, 4.00, 0]],
     ['cabeza', 'cuello', [0, 4.20, .04]], ['mono', 'cabeza', [0, 5.12, -.16]],
@@ -1872,10 +1881,11 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
     ['rocaIzq', 'anteIzq', [BX, PUNO, .02]], ['rocaDer', 'anteDer', [-BX, PUNO, .02]],
     ['piernaIzq', 'pelvis', [PX, CAD, 0]], ['pieIzq', 'piernaIzq', [PX, ROD, 0]], ['tobIzq', 'pieIzq', [PX, TOB, 0]], ['dedIzq', 'tobIzq', [PX, .07, .30]],
     ['piernaDer', 'pelvis', [-PX, CAD, 0]], ['pieDer', 'piernaDer', [-PX, ROD, 0]], ['tobDer', 'pieDer', [-PX, TOB, 0]], ['dedDer', 'tobDer', [-PX, .07, .30]],
-    ['faldon', 'pelvis', [0, 2.62, 0]], ['faldonF', 'faldon', [0, 2.58, .30]], ['faldonT', 'faldon', [0, 2.58, -.30]], ['cinta', 'pelvis', [.30, 2.66, .34]],
-    ['placaPecho', 'torso', [0, 3.45, .30]], ['placaIzq', 'brazoIzq', [.72, 3.80, 0]], ['placaDer', 'brazoDer', [-.72, 3.80, 0]],
+    ['faldon', 'pelvis', [0, 2.62, 0]], ['faldonF', 'faldon', [0, 2.58, .30]], ['faldonT', 'faldon', [0, 2.58, -.30]], ['cinta', 'cintura', [.16, 2.94, .38]],
+    ['placaPecho', 'torso', [0, 3.45, .30]], ['placaIzq', 'brazoIzq', [BX + .02, 3.80, 0]], ['placaDer', 'brazoDer', [-BX - .02, 3.80, 0]],
     ['placaCanIzq', 'pieIzq', [PX, 1.0, .1]], ['placaCanDer', 'pieDer', [-PX, 1.0, .1]],
-    ['botaIzq', 'tobIzq', [PX, TOB, 0]], ['botaDer', 'tobDer', [-PX, TOB, 0]]
+    ['botaIzq', 'tobIzq', [PX, TOB, 0]], ['botaDer', 'tobDer', [-PX, TOB, 0]],
+    ['hombrera', 'clavIzq', [BX, HOM, 0]]
   ];
   var PIV = { raiz: [0, 0, 0] }, PADRE = {}, ORDEN = [];
   HUESOS.forEach(function (h) { ORDEN.push(h[0]); PADRE[h[0]] = h[1]; PIV[h[0]] = h[2]; });
@@ -1909,118 +1919,265 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
         return ['pie' + c, 'tob' + c, rampa((.44 - y) / .20)];
       };
     },
-    pano: function (n) { return function (p) { return ['pelvis', n, rampa((2.66 - p[1]) / .42)]; }; }
+    rodilla: function (s) { var c = s > 0 ? 'Izq' : 'Der'; return function () { return ['pierna' + c, 'pie' + c, .5]; }; },
+    fijo: function (h) { return function () { return [h, h, 0]; }; }
   };
+
+  /* =================================================================== TELAS (v40)
+     Los faldones de la tunica y las dos cintas de la venda no cuelgan de huesos: son mallas de particulas (columnas x filas) que simula
+     poseTierra.tela() en el espacio del mundo, solo para dibujar. La fila 0 va cosida a un hueso; T es la forma de reposo en el modelo.
+     km: cuanto tira cada fila hacia su forma (memoria) · c: roce con el aire · fl: cuanto flamea con la velocidad. */
+  var NF = 6, FY0 = 3.02, FY1 = .94, FW = [[.115, .315], [.33, .27], [.455, .03], [.35, -.25], [0, -.33]], FH = [[.36, .43], [.90, .30], [.90, -.04], [.66, -.52], [0, -.68]];
+  function faldaT(i, j) {
+    var s = i > 4 ? -1 : 1, q = i > 4 ? 8 - i : i, f = j / NF, g = Math.pow(f, .72);
+    return [s * (FW[q][0] + (FH[q][0] - FW[q][0]) * g), FY0 - (FY0 - FY1) * f, FW[q][1] + (FH[q][1] - FW[q][1]) * g];
+  }
+  function colaT(sg, len) {
+    return function (i, j) { var f = j / 3, w = .026 + .02 * f, cx = sg * (.028 + .08 * f); return [cx + (i ? w : -w), 4.385 - len * f - ((i ? 1 : -1) * sg > 0 ? .05 : 0) * f, -.225 - .10 * f]; };
+  }
+  var TELAS = [], NPART = 0;
+  function telaDef(nom, hueso, nc, nr, f, km, c, fl, g) {
+    var T = [], i, j, p, d = { nom: nom, hueso: hueso, nc: nc, nr: nr, km: km, c: c, fl: fl, g: g, ini: NPART };
+    for (i = 0; i < nc; i++) for (j = 0; j < nr; j++) { p = f(i, j); T.push(p[0], p[1], p[2]); }
+    d.T = T; NPART += nc * nr; TELAS.push(d);
+    d.pt = function (i, j) { var o = (i * nr + j) * 3; return [T[o], T[o + 1], T[o + 2]]; };
+    return d;
+  }
+  var FALDA = telaDef('falda', 'cintura', 9, NF + 1, faldaT, [0, 240, 150, 100, 75, 60, 50], 3.0, .9, 16);
+  telaDef('colaA', 'cabeza', 2, 4, colaT(1, .40), [0, 90, 34, 20], 3.4, .5, 12);
+  telaDef('colaB', 'cabeza', 2, 4, colaT(-1, .50), [0, 90, 30, 16], 3.4, .5, 12);
 
   function crearTierra(opts) {
     opts = opts || {};
     L.semilla(20261217);
-    var altura = opts.altura || 2, P = {}, orden = [], r8 = PI / 8, r6 = PI / 6, jm = mover(.035), s, i, SK = [];
+    var altura = opts.altura || 2, P = {}, orden = [], r8 = PI / 8, r6 = PI / 6, jm = mover(.035), jf = mover(.016), s, i, SK = [], tri = L.tri, trazo = L.trazo;
     ORDEN.forEach(function (n) { orden.push(n); P[n] = { nombre: n, padre: PADRE[n], pivote: PIV[n], t: [], c: [] }; });
     function piel(peso) { var g = { t: [], c: [], peso: peso }; SK.push(g); return g; }
-
-    /* ---------------- TRONCO: tunica sin mangas cruzada al pecho, faja ancha. Se dobla en la cintura y en el pecho ---------------- */
-    (function () {
-      var m = piel(PESO.tronco);
-      var T = [ani(8, 0, 2.44, 0, .40, .29, r8), ani(8, 0, 2.62, 0, .40, .29, r8), ani(8, 0, 2.80, 0, .40, .29, r8), ani(8, 0, 2.98, 0, .425, .305, r8), ani(8, 0, 3.16, 0, .475, .33, r8),
-        ani(8, 0, 3.34, 0, .53, [.365, .335], r8), ani(8, 0, 3.52, 0, .58, [.38, .34], r8), ani(8, 0, 3.70, 0, .61, [.37, .34], r8), ani(8, 0, 3.86, 0, .61, [.35, .33], r8), ani(8, 0, 4.04, 0, .25, .22, r8)];
-      loft(m, T, function (t, sg) { return t === 8 ? K.verdeOsc : (sg % 2 ? K.verde : K.verdeB); }, { tapaIni: K.verdeOsc, tapaFin: K.piel, jit: .05 });
-      loft(m, [ani(6, 0, 3.98, 0, .17, .17, r6), ani(6, 0, 4.12, 0, .168, .168, r6), ani(6, 0, 4.28, 0, .165, .165, r6)], K.pielB, { jit: .03 });                 /* cuello */
-      /* cruce de la tunica: dos ribetes ocre que bajan del hombro a la faja */
-      camino(m, [[-.36, 3.96, .30], [-.24, 3.72, .385], [-.12, 3.48, .425], [.02, 3.16, .385], [.16, 2.84, .335]], [[.075, .03], [.075, .03], [.075, .03], [.075, .03], [.075, .03]], 4, [0, 0, 1], K.ocre, { rot: PI / 4, tapaIni: 1, tapaFin: 1, jit: .03 });
-      camino(m, [[.36, 3.96, .30], [.20, 3.62, .41], [.02, 3.30, .43]], [[.075, .03], [.075, .03], [.075, .03]], 4, [0, 0, 1], K.ocreB, { rot: PI / 4, tapaIni: 1, tapaFin: 1, jit: .03 });
-      solido(m, [[-.20, 3.94, .31], [.22, 3.94, .31], [.04, 3.40, .41], [0, 3.80, .26]], [[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]], K.piel, .03);    /* pecho a la vista */
-      /* faja: ancha, con nudo a un costado */
-      loft(m, [ani(8, 0, 2.44, 0, .455, .345, r8), ani(8, 0, 2.60, 0, .47, .36, r8), ani(8, 0, 2.75, 0, .465, .355, r8), ani(8, 0, 2.90, 0, .455, .345, r8)], function (t) { return t ? K.ocre : K.ocreB; }, { tapaIni: K.ocreOsc, tapaFin: K.ocreOsc, jit: .04 });
-      caja(m, .20, .40, 2.55, 2.80, .30, .43, K.ocreB, girar([.30, 2.67, .36], 0, 0, .3));
-      /* hombreras de tela: el canto ocre de la sisa */
-      for (s = -1; s <= 1; s += 2) loft(m, [ani(6, s * .60, 3.74, 0, .16, .26, r6), ani(6, s * .62, 3.92, 0, .10, .18, r6)], K.ocre, { tapaFin: K.ocreB, jit: .03 });
-    })();
-
-    /* ---------------- CINTA: las dos puntas de la faja ---------------- */
-    (function () {
-      var m = P.cinta;
-      caja(m, .22, .36, 1.74, 2.66, .34, .38, K.ocre, girar([.30, 2.66, .36], .05, 0, .10), .05);
-      caja(m, .32, .44, 1.98, 2.66, .31, .35, K.ocreB, girar([.30, 2.66, .36], .02, 0, -.14), .05);
-    })();
-
-    /* ---------------- FALDON: dos paños (delante y detras) que cuelgan de la pelvis y se doblan; cadera del pantalon ---------------- */
-    (function () {
-      function pano(m, z0, z1, zb0, zb1, w0, w1, col, colB) {
-        var F = [0, .26, .50, .74, 1].map(function (f) { var w = w0 + (w1 - w0) * (1 - f), y = 1.60 + (2.66 - 1.60) * f; return rec(-w, w, y, zb0 + (z0 - zb0) * f, zb1 + (z1 - zb1) * f); });
-        loft(m, [rec(-w1, w1, 1.42, zb0, zb1), rec(-w1, w1, 1.60, zb0, zb1)], K.ocre, { tapaIni: K.ocreOsc, jit: .04 });
-        loft(m, F, function (t) { return t % 2 ? col : colB; }, { tapaFin: K.verdeOsc, jit: .05 });
+    var ROCAS = [K.roca, K.rocaB, K.rocaLuz, K.roca, K.rocaOsc, K.rocaB];
+    /* piedra facetada: base de n lados (ancho x alto) hundida 'hun' hacia adentro, cara de afuera mas chica a 'gro' y una punta baja al medio. eje: hacia donde mira */
+    function roca(m, c, eje, an, al, gro, n, o) {
+      o = o || {};
+      var w = nor(eje), up = Math.abs(w[1]) > .97 ? [0, 0, 1] : [0, 1, 0], v = nor(res(up, esc(w, pto(up, w)))), u = cruz(v, w), B = [], F = [], q, a, ca, sa, k = o.k || .78, hun = o.hun == null ? gro * .5 : o.hun, cols = o.cols || ROCAS, jj = mover(o.jit == null ? Math.min(an, al) * .07 : o.jit), ap, i2;
+      function pt(x, y, z) { return [c[0] + u[0] * x + v[0] * y + w[0] * z, c[1] + u[1] * x + v[1] * y + w[1] * z, c[2] + u[2] * x + v[2] * y + w[2] * z]; }
+      for (q = 0; q < n; q++) { a = (o.rot || 0) + q * TAU / n; ca = Math.cos(a); sa = Math.sin(a); B.push(jj(pt(an * ca, al * sa, -hun))); F.push(jj(pt(an * k * ca + (o.dx || 0), al * k * sa + (o.dy || 0), gro))); }
+      ap = pt(o.dx || 0, o.dy || 0, gro * (o.pico || 1.07));
+      for (q = 0; q < n; q++) {
+        i2 = (q + 1) % n;
+        tri(m, B[q], B[i2], F[i2], cols[(q + (o.c0 || 0)) % cols.length], .07); tri(m, B[q], F[i2], F[q], cols[(q + 1 + (o.c0 || 0)) % cols.length], .07);
+        tri(m, F[q], F[i2], ap, cols[(q * 2 + (o.c0 || 0)) % cols.length], .07);
       }
-      pano(piel(PESO.pano('faldonF')), .26, .33, .40, .46, .34, .42, K.verde, K.verdeB);
-      pano(piel(PESO.pano('faldonT')), -.33, -.26, -.47, -.41, .36, .44, K.verdeB, K.verdeOsc);
-      loft(P.pelvis, [ani(8, 0, 2.06, 0, .36, .28, r8), ani(8, 0, 2.30, 0, .41, .31, r8), ani(8, 0, 2.62, 0, .42, .31, r8)], K.pantB, { tapaIni: K.pantB, jit: .04 });   /* cadera del pantalon */
-    })();
+    }
+    /* donde esta la superficie de una malla mirando a lo largo de Z (lado 1: la cara de adelante, -1: la de atras) */
+    function rayoZ(m, a, b, x, y, lado) {
+      var t = m.t, q, z = null, x0, y0, x1, y1, x2, y2, d, l1, l2, l0, zz;
+      for (q = a; q < b; q += 9) {
+        x0 = t[q]; y0 = t[q + 1]; x1 = t[q + 3]; y1 = t[q + 4]; x2 = t[q + 6]; y2 = t[q + 7];
+        d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2); if (Math.abs(d) < 1e-9) continue;
+        l0 = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / d; l1 = ((y2 - y0) * (x - x2) + (x0 - x2) * (y - y2)) / d; l2 = 1 - l0 - l1;
+        if (l0 < -1e-4 || l1 < -1e-4 || l2 < -1e-4) continue;
+        zz = l0 * t[q + 2] + l1 * t[q + 5] + l2 * t[q + 8];
+        if (z === null || (lado > 0 ? zz > z : zz < z)) z = zz;
+      }
+      return z;
+    }
+    /* calco en relieve: poligono convexo en XY pegado sobre la malla (tramo a..b de m.t), levantado 'alza'. Se parte en triangulos chicos para seguir la curva */
+    function pegar(m, src, poly, col, alza, lado, o) {
+      o = o || {};
+      var LMX = o.L || .17, ar = 0, q, n = poly.length, zc = {}, dst = o.en || m;
+      for (q = 0; q < n; q++) ar += poly[q][0] * poly[(q + 1) % n][1] - poly[(q + 1) % n][0] * poly[q][1];
+      if ((ar > 0) !== (lado > 0)) poly = poly.slice().reverse();
+      function P3(p) {
+        var k = Math.round(p[0] * 1e4) + '_' + Math.round(p[1] * 1e4), z = zc[k];
+        if (z === undefined) { z = rayoZ(src.m, src.a, src.b, p[0], p[1], lado); zc[k] = z; }
+        return z === null ? null : [p[0], p[1], z + alza * lado];
+      }
+      function sub(a, b, c, niv) {
+        var ab = Math.hypot(a[0] - b[0], a[1] - b[1]), bc = Math.hypot(b[0] - c[0], b[1] - c[1]), ca = Math.hypot(c[0] - a[0], c[1] - a[1]), mx = Math.max(ab, bc, ca), md, A, B, C;
+        if (mx > LMX && niv < 7) {
+          if (mx === ab) { md = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; sub(a, md, c, niv + 1); sub(md, b, c, niv + 1); }
+          else if (mx === bc) { md = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2]; sub(a, b, md, niv + 1); sub(a, md, c, niv + 1); }
+          else { md = [(c[0] + a[0]) / 2, (c[1] + a[1]) / 2]; sub(a, b, md, niv + 1); sub(md, b, c, niv + 1); }
+          return;
+        }
+        A = P3(a); B = P3(b); C = P3(c); if (!A || !B || !C) return;
+        tri(dst, A, B, C, typeof col === 'function' ? col(a, b, c) : col, o.jit == null ? .05 : o.jit);
+      }
+      for (q = 1; q < n - 1; q++) sub(poly[0], poly[q], poly[q + 1], 0);
+      if (o.pared) {     /* canto: pared del borde hacia la malla, por los dos lados */
+        var e, a, b, st, k, p0, p1, A, B, A2, B2, h = (alza + .03) * lado;
+        for (e = 0; e < n; e++) {
+          a = poly[e]; b = poly[(e + 1) % n]; st = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / LMX));
+          for (k = 0; k < st; k++) {
+            p0 = [a[0] + (b[0] - a[0]) * k / st, a[1] + (b[1] - a[1]) * k / st]; p1 = [a[0] + (b[0] - a[0]) * (k + 1) / st, a[1] + (b[1] - a[1]) * (k + 1) / st];
+            A = P3(p0); B = P3(p1); if (!A || !B) continue; A2 = [A[0], A[1], A[2] - h]; B2 = [B[0], B[1], B[2] - h];
+            tri(dst, A, A2, B2, o.pared, .04); tri(dst, A, B2, B, o.pared, .04); tri(dst, A, B2, A2, o.pared, .04); tri(dst, A, B, B2, o.pared, .04);
+          }
+        }
+      }
+    }
+    /* franja recta entre dos puntos de XY: o0..o1 es cuanto se corre hacia la izquierda del sentido A -> B */
+    function franja(A, B, o0, o1) {
+      var dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l;
+      return [[A[0] + nx * o0, A[1] + ny * o0], [B[0] + nx * o0, B[1] + ny * o0], [B[0] + nx * o1, B[1] + ny * o1], [A[0] + nx * o1, A[1] + ny * o1]];
+    }
+    var SH = [[.55, 1], [.9, .55], [1, 0], [.9, -.55], [.55, -1], [-.55, -1], [-.9, -.55], [-1, 0], [-.9, .55], [-.55, 1]];
+    function anT(y, rx, zf, zb) { return SH.map(function (p) { return [p[0] * rx, y, p[1] > 0 ? p[1] * zf : p[1] * zb]; }); }
 
-    /* ---------------- CABEZA: cara morena, cejas firmes, cinta en la frente, pelo tirante ---------------- */
+    /* ---------------- TRONCO: tunica verde oscura cruzada al pecho, sisas oliva, correa cruzada y faja ancha de cuero con piedras ---------------- */
     (function () {
-      var m = P.cabeza, hz = .08, zf = hz + .39;
-      loft(m, [oct(0, 4.12, hz, .27, .28, .10), oct(0, 4.34, hz, .38, .37, .13), oct(0, 4.74, hz, .40, .39, .14), oct(0, 5.02, hz, .37, .36, .13)], K.piel, { tapaIni: K.pielB, tapaFin: K.pelo, jit: .03 });
+      var m = piel(PESO.tronco), src, q, x;
+      var T = [anT(2.40, .385, .29, .29), anT(2.62, .385, .29, .29), anT(2.80, .375, .285, .285), anT(2.98, .37, .28, .28), anT(3.16, .372, .282, .28), anT(3.34, .385, .29, .285),
+        anT(3.52, .43, .32, .305), anT(3.70, .46, .335, .32), anT(3.86, .46, .315, .31), anT(3.98, .36, .255, .265), anT(4.07, .20, .175, .195)];
+      loft(m, T, function (t, sg) { return t < 3 ? K.pant : (sg === 2 || sg === 6 || sg === 1 || sg === 7) ? K.tunB : K.tun; }, { tapaIni: K.pant, tapaFin: K.pielB, jit: .07 });
+      src = { m: m, a: 0, b: m.t.length };
+      loft(m, [ani(6, 0, 3.98, 0, .13, .13, r6), ani(6, 0, 4.10, 0, .125, .128, r6), ani(6, 0, 4.22, 0, .12, .125, r6)], function (t, sg) { return sg % 2 ? K.pielB : K.pielOsc; }, { jit: .03 });   /* cuello */
+      /* cuello de la tunica: banda clara abierta adelante, mas alta en la nuca */
+      loft(m, [ani(8, 0, 4.00, -.01, .225, .215, r8), ani(8, 0, 4.13, -.02, .19, .185, r8)].map(function (r) { return r.map(girar([0, 4.05, 0], .20, 0, 0)); }), function (t, sg) { return sg === 7 ? null : sg === 3 ? K.oliva : K.cuelloC; }, { jit: .04 });
+      /* escote: piel y la camisa oscura al fondo de la V */
+      pegar(m, src, [[-.14, 4.045], [.14, 4.045], [.03, 3.66]], K.piel, .008, 1, { jit: .03, L: .12 });
+      pegar(m, src, [[-.045, 3.84], [.09, 3.84], [.03, 3.66]], K.sombra, .014, 1, { jit: .03, L: .12 });
+      /* solapa de abajo (sale del lado derecho del cuello) y su canto crema */
+      pegar(m, src, franja([-.14, 4.035], [.075, 3.61], -.12, -.03), K.cuelloC, .016, 1, { L: .12 });
+      pegar(m, src, franja([-.14, 4.035], [.075, 3.61], -.035, 0), K.crema, .024, 1, { jit: .03, L: .12 });
+      /* solapa de arriba: oliva, baja del hombro izquierdo hasta la faja por el lado derecho; canto crema hacia el escote */
+      pegar(m, src, franja([.145, 4.035], [-.215, 3.36], 0, .17), function (a) { return a[1] > 3.62 ? K.solapa : K.oliva; }, .036, 1, { L: .12 });
+      pegar(m, src, franja([.145, 4.035], [-.215, 3.36], -.04, 0), K.crema, .056, 1, { jit: .03, L: .12 });
+      /* sisas: franja oliva a cada costado, adelante y atras */
+      for (s = -1; s <= 1; s += 2) for (q = 5; q < 8; q++) for (x = -1; x <= 1; x += 2)
+        pegar(m, src, [[s * (T[q][2][0] - .17), T[q][0][1]], [s * (T[q][2][0] - .075), T[q][0][1]], [s * (T[q + 1][2][0] - .075), T[q + 1][0][1]], [s * (T[q + 1][2][0] - .17), T[q + 1][0][1]]], K.sisa, .018, x);
+      /* correa cruzada: por delante del hombro derecho a la cadera izquierda, por la espalda del hombro izquierdo a la cadera derecha (asi sale en la hoja) */
+      pegar(m, src, franja([-.33, 3.95], [.33, 3.37], -.045, .045), K.cuero, .05, 1, { pared: K.cueroOsc, L: .15 });
+      pegar(m, src, franja([-.045, 3.70 + .048], [-.045 + .11, 3.70 - .048], -.07, .07), K.cueroOsc, .066, 1, { pared: K.cueroOsc });     /* hebilla */
+      pegar(m, src, franja([-.027, 3.684 + .031], [.047, 3.684 - .034], -.038, .038), K.cuero, .072, 1);
+      pegar(m, src, franja([-.235, 3.867], [-.20, 3.836], -.02, .02), K.tacha, .058, 1); pegar(m, src, franja([.19, 3.493], [.225, 3.462], -.02, .02), K.tacha, .058, 1);
+      pegar(m, src, franja([.33, 3.95], [-.33, 3.37], -.045, .045), K.cuero, .05, -1, { pared: K.cueroOsc, L: .15 });
+      pegar(m, src, franja([-.03, 3.69], [-.11, 3.62], -.06, .06), K.cueroB, .064, -1, { pared: K.cueroOsc });
+      /* faja: tres bandas de cuero, piedra al centro, tachas, y atras una placa de piedra */
+      function banda(y0, y1, d, c0, c1) { loft(m, [anT(y0, .385 + d, .285 + d, .285 + d), anT((y0 + y1) / 2, .39 + d, .29 + d, .29 + d), anT(y1, .385 + d, .285 + d, .285 + d)], function (t, sg) { return t ? c0 : c1; }, { tapaIni: K.cueroOsc, tapaFin: K.cueroOsc, jit: .05 }); }
+      banda(2.98, 3.11, .045, K.cueroB, K.cueroB); banda(3.09, 3.25, .075, K.cuero, K.cuero); banda(3.23, 3.36, .05, K.fajaA, K.fajaA);
+      roca(m, [0, 3.17, .362], [0, 0, 1], .13, .09, .07, 6, { hun: .03 });
       for (s = -1; s <= 1; s += 2) {
-        var x0 = s < 0 ? -.24 : .10, x1 = s < 0 ? -.10 : .24;
-        caja(m, x0 + .02, x1 - .02, 4.585, 4.64, zf - .04, zf + .012, K.ojo, null, .02);
-        caja(m, x0 - .03, x1 + .03, 4.69, 4.745, zf - .04, zf + .04, K.ceja, girar([s * .17, 4.71, zf], 0, 0, s * -.20));       /* ceja baja hacia la nariz: mirada decidida */
-        solido(m, [[s * .38, 4.42, hz + .08], [s * .38, 4.72, hz + .10], [s * .38, 4.62, hz - .14], [s * .52, 4.66, hz - .06]], [[0, 1, 3], [1, 2, 3], [2, 0, 3], [0, 1, 2]], K.pielB, .06);   /* oreja */
-        caja(m, s < 0 ? -.45 : .36, s < 0 ? -.36 : .45, 4.70, 4.86, hz + .02, hz + .20, K.pelo);                                  /* patilla corta */
+        roca(m, [s * .21, 3.17, .365], [0, 0, 1], .036, .036, .03, 4, { hun: .01, cols: [K.tacha, K.fajaLuz], jit: 0 });
+        roca(m, [s * .463, 3.17, .03], [s, 0, 0], .036, .036, .03, 4, { hun: .01, cols: [K.tacha, K.fajaLuz], jit: 0 });
+        roca(m, [s * .30, 2.96, -.35], [s * .3, -.1, -1], .13, .08, .065, 5, { hun: .03, c0: s + 1 });
       }
-      solido(m, [[-.05, 4.68, zf - .02], [.05, 4.68, zf - .02], [.11, 4.44, zf - .02], [-.11, 4.44, zf - .02], [0, 4.46, zf + .21]], [[0, 3, 4], [1, 4, 2], [0, 4, 1], [3, 2, 4]], K.pielB, .05);   /* nariz */
-      caja(m, -.12, .12, 4.27, 4.31, zf - .05, zf - .012, K.pielOsc, null, .02);                                                   /* boca apretada */
-      loft(m, [oct(0, 4.80, hz, .425, .415, .15), oct(0, 4.94, hz, .425, .415, .15)], function (t, sg) { return sg % 2 ? K.ocre : K.ocreB; }, { jit: .04 });   /* cinta de la frente */
-      loft(m, [oct(0, 4.93, hz, .415, .40, .14), oct(0, 5.10, hz - .02, .36, .37, .13), oct(0, 5.20, hz - .06, .22, .25, .09)].map(function (r) { return r.map(jm); }), function (t, sg) { return sg % 2 ? K.pelo : K.peloB; }, { tapaFin: K.peloB, jit: .06 });
-      caja(m, -.33, .33, 4.38, 4.79, hz - .41, hz - .2, K.pelo, null, .04);
-      caja(m, -.10, .10, 4.78, 4.96, hz - .50, hz - .40, K.ocreB, null, .02);                                                        /* nudo de la cinta y sus dos puntas */
-      caja(m, -.17, -.05, 4.42, 4.80, hz - .50, hz - .44, K.ocre, girar([-.1, 4.8, hz - .46], 0, 0, -.16), .03);
-      caja(m, .05, .17, 4.50, 4.80, hz - .50, hz - .44, K.ocreB, girar([.1, 4.8, hz - .46], 0, 0, .2), .03);
+      roca(m, [0, 3.13, -.36], [0, -.06, -1], .22, .17, .09, 6, { hun: .03, c0: 2 });
+      /* correa baja, caida hacia la cadera izquierda */
+      loft(m, [anT(2.955, .475, .37, .365), anT(3.02, .475, .37, .365)].map(function (r) { return r.map(function (p) { return [p[0], p[1] - .075 * (p[0] / .5), p[2]]; }); }), function () { return K.cuero; }, { tapaIni: K.cueroOsc, tapaFin: K.cueroOsc, jit: .06 });
     })();
 
-    /* ---------------- MOÑO ---------------- */
+    /* ---------------- CINTA: la correa que cuelga de la faja con su punta de piedra ---------------- */
     (function () {
-      var m = P.mono, z = -.16;
-      loft(m, [ani(6, 0, 5.10, z, .11, .11, r6), ani(6, 0, 5.18, z, .12, .12, r6)], K.ocre, { jit: .03 });
-      loft(m, [ani(6, 0, 5.18, z, .13, .13, r6), ani(6, 0, 5.30, z, .21, .21, r6), ani(6, 0, 5.46, z, .20, .20, r6), ani(6, 0, 5.56, z, .09, .09, r6)].map(function (r) { return r.map(jm); }),
-        function (t, sg) { return sg % 2 ? K.pelo : K.peloB; }, { tapaFin: K.peloB, jit: .06 });
+      var m = P.cinta, x = .16, z = .40;
+      caja(m, x - .036, x + .036, 2.58, 2.94, z - .012, z + .014, K.cuero, null, .05);
+      caja(m, x - .05, x + .05, 2.74, 2.785, z - .016, z + .022, K.cueroOsc, null, .04);
+      solido(m, [[x - .05, 2.59, z - .03], [x + .05, 2.59, z - .03], [x + .05, 2.59, z + .035], [x - .05, 2.59, z + .035], [x - .068, 2.49, z - .04], [x + .068, 2.49, z - .04], [x + .068, 2.49, z + .045], [x - .068, 2.49, z + .045], [x, 2.31, z]].map(jf),
+        [[0, 1, 2], [0, 2, 3], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7], [4, 5, 8], [5, 6, 8], [6, 7, 8], [7, 4, 8]], K.roca, .1);
     })();
 
-    /* ---------------- BRAZOS: una sola manga de piel del hombro a la muñeca (hombro y brazo desnudos, brazalete ocre, antebrazo vendado) y el puño ---------------- */
+    /* ---------------- CADERA del pantalon (va debajo de la tunica) ---------------- */
+    loft(P.pelvis, [ani(8, 0, 2.04, 0, .35, .27, r8), ani(8, 0, 2.30, 0, .40, .30, r8), ani(8, 0, 2.64, 0, .385, .285, r8)], function () { return K.pant; }, { tapaIni: K.pant, jit: .05 });
+
+    /* ---------------- CABEZA: cara morena y seria, venda sobre los ojos anudada atras, pelo negro corto y el sombrero conico de paja ---------------- */
+    (function () {
+      var m = { t: [], c: [] }, hz = .06, zf = hz + .30, n = 12, hc = hz - .01, q;
+      loft(m, [oct(0, 4.13, hz + .02, .15, .17, .06), oct(0, 4.27, hz, .245, .26, .09), oct(0, 4.46, hz, .295, .30, .11), oct(0, 4.76, hz, .30, .30, .11), oct(0, 4.93, hz, .25, .26, .10)],
+        function (t, sg) {
+          var atras = sg >= 2 && sg <= 4, lado = sg === 1 || sg === 5;
+          if (t === 0) return atras ? K.pielOsc : sg === 7 ? K.piel : K.pielB;
+          if (atras || (lado && t >= 2) || (t === 3 && sg !== 7)) return (t + sg) % 2 ? K.pelo : K.peloB;
+          return sg === 7 ? K.piel : lado ? K.pielB : (t === 1 ? K.pielB : K.piel);
+        }, { tapaIni: K.pielB, tapaFin: K.pelo, jit: .03 });
+      solido(m, [[-.03, 4.53, zf - .02], [.03, 4.53, zf - .02], [.07, 4.375, zf - .02], [-.07, 4.375, zf - .02], [0, 4.39, zf + .065]], [[0, 3, 4], [1, 4, 2], [0, 4, 1], [3, 2, 4]], K.pielB, .05);   /* nariz */
+      caja(m, -.085, .085, 4.238, 4.272, zf - .06, zf + .012, K.pielOsc, null, .02);                                              /* boca apretada */
+      solido(m, [[-.10, 4.20, zf - .10], [.10, 4.20, zf - .10], [0, 4.215, zf - .02], [0, 4.14, zf - .10]], [[0, 1, 2], [0, 2, 3], [1, 2, 3], [0, 1, 3]], K.piel, .04);   /* menton */
+      for (s = -1; s <= 1; s += 2) {
+        solido(m, [[s * .29, 4.36, hz + .05], [s * .29, 4.49, hz + .07], [s * .29, 4.45, hz - .08], [s * .345, 4.455, hz - .03]], [[0, 1, 3], [1, 2, 3], [2, 0, 3], [0, 1, 2]], K.pielB, .06);   /* oreja */
+        solido(m, [[s * .31, 4.52, hz + .23], [s * .31, 4.52, hz + .03], [s * .318, 4.29, hz + .13], [s * .24, 4.52, hz + .13]], [[0, 1, 2], [0, 2, 3], [1, 2, 3], [0, 1, 3]], K.pelo, .06);       /* patilla en punta */
+        solido(m, [[s * .31, 4.84, zf - .09], [s * .03, 4.84, zf + .005], [s * .275, 4.62, zf - .02], [s * .2, 4.84, zf - .14], [s * .15, 4.70, zf + .012]], [[0, 1, 4], [0, 4, 2], [1, 2, 4], [0, 1, 3], [0, 2, 3], [1, 2, 3]], K.pelo, .06);   /* mechon de la frente */
+        solido(m, [[s * .05, 4.36, hz - .31], [s * .25, 4.36, hz - .27], [s * .15, 4.36, hz - .16], [s * .14, 4.20, hz - .29]], [[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]], K.peloB, .06);       /* puntas de la nuca */
+      }
+      caja(m, -.27, .27, 4.34, 4.90, hz - .305, hz - .12, K.pelo, null, .05);
+      /* venda */
+      loft(m, [oct(0, 4.50, hz, .315, .318, .115), oct(0, 4.585, hz, .327, .33, .118), oct(0, 4.67, hz, .315, .318, .115)], function (t, sg) { return sg === 7 ? (t ? K.venda : K.vendaB) : (t + sg) % 3 === 0 ? K.vendaLuz : (t + sg) % 2 ? K.venda : K.vendaB; }, { jit: .05 });
+      caja(m, -.05, .05, 4.53, 4.64, hz - .40, hz - .30, K.vendaB, null, .04);                                                      /* nudo y sus dos lazos */
+      for (s = -1; s <= 1; s += 2) solido(m, [[s * .04, 4.585, hz - .345], [s * .215, 4.665, hz - .325], [s * .215, 4.515, hz - .325], [s * .14, 4.585, hz - .40]], [[0, 1, 3], [0, 3, 2], [1, 2, 3], [0, 1, 2]], s > 0 ? K.venda : K.vendaLuz, .05);
+      /* sombrero: cono de 12 lados en dos pisos, ala con canto, punta oscura y la cara de abajo en sombra */
+      for (q = 0; q < m.t.length; q += 3) { m.t[q] *= .70; m.t[q + 1] = 4.12 + (m.t[q + 1] - 4.13) * .86; m.t[q + 2] = hz + (m.t[q + 2] - hz) * .80; }
+      P.cabeza.t = m.t; P.cabeza.c = m.c; m = P.cabeza;
+      var R0 = .76, Y0 = 4.625, H = .50;
+      function aro(r, y, rot) { return ani(n, 0, y, hc, r, r, rot || 0); }
+      var a0 = aro(R0, Y0), a1 = aro(.43, Y0 + H * (1 - .43 / R0) + .025).map(jf), a2 = aro(.13, Y0 + H * (1 - .13 / R0));
+      loft(m, [aro(R0, Y0 - .03), a0], K.pajaB, { jit: .04 });
+      loft(m, [a0, a1, a2], function (t, sg) { return (sg * 5 + t * 3) % 7 < 2 ? K.pajaLuz : (sg + t) % 2 ? K.paja : K.pajaB; }, { jit: .04 });
+      loft(m, [a2, aro(.035, Y0 + H + .01)], K.punta, { tapaFin: K.punta, jit: .06 });
+      loft(m, [aro(.17, Y0 + .14), aro(R0, Y0 - .03)], K.pajaOsc, { jit: .05 });
+    })();
+
+    /* ---------------- HOMBRERA de rocas (solo el hombro izquierdo): sigue a medias al brazo ---------------- */
+    (function () {
+      var m = P.hombrera, X = BX;
+      var cs = [K.roca, K.rocaB, K.rocaOsc, K.roca, K.rocaB, K.rocaOsc];
+      roca(m, [X - .03, 4.02, .0], [.25, 1, 0], .22, .20, .10, 6, { hun: .10, c0: 2, cols: cs });
+      roca(m, [X + .05, 3.92, .17], [.40, .40, .84], .17, .16, .09, 5, { hun: .10, cols: cs });
+      roca(m, [X + .02, 3.92, -.17], [.40, .40, -.84], .17, .16, .09, 5, { hun: .10, c0: 3, cols: cs });
+      roca(m, [X + .13, 3.83, 0], [1, .25, 0], .20, .17, .10, 6, { hun: .12, c0: 1, cols: cs });
+      roca(m, [X + .15, 3.61, .02], [1, -.15, .05], .14, .12, .07, 5, { hun: .08, c0: 4, cols: cs });
+    })();
+
+    /* ---------------- BRAZOS: manga oliva hasta bajo el codo, antebrazo vendado con brazal de roca, guante sin dedos y el puño ---------------- */
     function brazo(sg) {
-      var m = piel(PESO.brazo(sg)), cx = sg * BX, roca = P[sg > 0 ? 'rocaIzq' : 'rocaDer'];
-      function A(y, r, n) { return ani(n || 6, cx, y, 0, r, r * 1.08, r6); }
-      var ys = [2.26, 2.34, 2.34, 2.46, 2.58, 2.70, 2.82, 2.90, 2.90, 2.98, 3.06, 3.16, 3.30, 3.50, 3.66, 3.80, 3.92, 4.00],
-        rs = [.118, .125, .142, .158, .166, .170, .168, .160, .150, .152, .160, .176, .192, .205, .212, .205, .160, .085];
-      var cols = [K.piel, K.cremaB, K.crema, K.cremaB, K.crema, K.cremaB, K.crema, K.cremaB, K.pielB, K.piel, K.pielB, K.piel, K.pielB, K.piel, K.pielB, K.piel, K.pielB];
-      loft(m, ys.map(function (y, q) { return A(y, rs[q]); }), function (t, q) { return t > 8 ? (q % 2 ? K.piel : K.pielB) : cols[t]; }, { tapaIni: K.pielOsc, tapaFin: K.piel, jit: .04 });
-      loft(m, [A(3.25, .207), A(3.38, .214)], K.ocre, { tapaIni: K.ocreOsc, tapaFin: K.ocreOsc, jit: .03 });                      /* brazalete */
-      caja(m, cx - .16, cx + .16, 1.92, 2.27, -.155, .185, K.piel, null, .04);                                                     /* puño cerrado */
-      caja(m, cx - .168, cx + .168, 2.04, 2.17, .05, .20, K.cremaB, null, .03);                                                    /* venda en los nudillos */
+      var m = piel(PESO.brazo(sg)), cx = sg * BX, rocaP = P[sg > 0 ? 'rocaIzq' : 'rocaDer'];
+      function A(y, r, n) { return ani(n || 6, cx, y, 0, r * (y > 2.75 && !n ? .84 : 1), r * 1.12, r6); }
+      var ys = [2.78, 2.84, 2.92, 3.00, 3.10, 3.22, 3.36, 3.52, 3.66, 3.80, 3.90, 3.97],
+        rs = [.165, .192, .196, .182, .172, .172, .18, .19, .195, .185, .15, .09];
+      loft(m, ys.map(function (y, q) { return A(y, rs[q]).map(jf); }), function (t, q) { return (t * 3 + q * 5) % 7 < 2 ? K.olivaB : K.oliva; }, { tapaIni: K.olivaOsc, tapaFin: K.oliva, jit: .07 });
+      ys = [2.26, 2.34, 2.34, 2.44, 2.44, 2.54, 2.54, 2.64, 2.64, 2.72, 2.72, 2.82]; rs = [.108, .112, .12, .124, .116, .12, .128, .132, .122, .128, .136, .14];
+      loft(m, ys.map(function (y, q) { return A(y, rs[q]); }), function (t) { return t % 4 === 2 ? K.vendaBrB : K.vendaBr; }, { tapaIni: K.vendaBr, jit: .05 });
+      /* mano: guante sin dedos hasta los nudillos, dedos recogidos y el pulgar */
+      loft(m, [rec(cx - .085, cx + .085, 2.11, -.115, .13), rec(cx - .075, cx + .075, 2.27, -.095, .105)], K.guante, { tapaFin: K.guante, jit: .06 });
+      loft(m, [rec(cx - .07, cx + .07, 1.95, -.085, .115), rec(cx - .088, cx + .088, 2.03, -.115, .135), rec(cx - .085, cx + .085, 2.11, -.115, .13)], function (t) { return t ? K.piel : K.pielB; }, { tapaIni: K.pielB, jit: .05 });
+      caja(m, cx - sg * .02, cx - sg * .115, 2.04, 2.17, .06, .155, K.pielB, girar([cx, 2.17, .1], 0, 0, sg * -.25), .04);
+      /* brazal: una laja grande por fuera, otra chica sobre la muñeca y una atras */
+      roca(m, [cx + sg * .075, 2.58, .07], [sg * .75, .04, .66], .13, .27, .055, 6, { hun: .05, c0: sg + 1, rot: PI / 6, k: .7 });
+      roca(m, [cx + sg * .075, 2.33, .06], [sg * .8, -.05, .6], .09, .07, .05, 5, { hun: .04, c0: 2 });
+      roca(m, [cx - sg * .01, 2.57, -.105], [sg * .25, .03, -1], .11, .22, .05, 5, { hun: .04, c0: 3, k: .7 });
+      /* piedritas pegadas en la manga */
+      if (sg > 0) { roca(m, [cx + .17, 3.36, .07], [1, 0, .3], .075, .10, .05, 5, { hun: .03 }); roca(m, [cx + .165, 3.20, -.07], [1, 0, -.3], .06, .08, .045, 5, { hun: .03, c0: 2 }); roca(m, [cx + .10, 3.27, .15], [.5, 0, 1], .055, .07, .04, 4, { hun: .03, c0: 1 }); }
+      else { roca(m, [cx - .17, 3.42, .06], [-1, 0, .3], .065, .085, .045, 5, { hun: .03, c0: 1 }); roca(m, [cx - .165, 3.24, -.02], [-1, 0, -.1], .075, .10, .05, 5, { hun: .03, c0: 3 }); }
       /* puño de piedra: bloque facetado que envuelve la mano y sube por el antebrazo */
-      var R = [A(1.78, .17, 7), A(1.90, .34, 7), A(2.24, .38, 7), A(2.50, .31, 7), A(2.64, .21, 7)].map(function (r) { return r.map(jm); });
-      loft(roca, R, function (t, q) { return (q + t) % 3 === 0 ? K.rocaOsc : (q % 2 ? K.roca : K.rocaB); }, { tapaIni: K.rocaLuz, tapaFin: K.rocaOsc, jit: .08 });
-      caja(roca, cx - .06, cx + .06, 2.00, 2.18, .31, .41, K.ambar, null, .02);                                                    /* veta de ambar */
+      var R = [A(1.80, .16, 7), A(1.90, .31, 7), A(2.24, .35, 7), A(2.52, .30, 7), A(2.70, .20, 7)].map(function (r) { return r.map(jm); });
+      loft(rocaP, R, function (t, q) { return (q + t) % 3 === 0 ? K.rocaOsc : (q % 2 ? K.roca : K.rocaB); }, { tapaIni: K.rocaLuz, tapaFin: K.rocaOsc, jit: .08 });
+      caja(rocaP, cx - .06, cx + .06, 2.00, 2.18, .29, .385, K.ambar, null, .02);                                                    /* veta de ambar */
     }
     brazo(1); brazo(-1);
 
-    /* ---------------- PIERNAS: una sola pieza de la cadera al tobillo (pantalon cafe hasta media canilla, tobillo vendado) y el pie descalzo con sus dedos ---------------- */
+    /* ---------------- PIERNAS: pantalon negro holgado metido en la bota, rodillera de roca, bota negra con correa y placa de piedra ---------------- */
     function pierna(sg) {
       var m = piel(PESO.pierna(sg)), cx = sg * PX;
       function A(y, r) { return ani(6, cx, y, 0, r, r * 1.07, r6); }
-      var ys = [.26, .34, .42, .42, .53, .66, .66, .84, 1.02, 1.22, 1.32, 1.40, 1.48, 1.58, 1.90, 2.30, 2.62],
-        rs = [.108, .112, .114, .128, .143, .143, .168, .188, .200, .188, .186, .192, .198, .207, .228, .238, .225];
-      loft(m, ys.map(function (y, q) { return A(y, rs[q]); }), function (t, q) { return t < 2 ? K.piel : t === 2 ? K.cremaB : t === 3 ? K.crema : t === 4 ? K.cremaB : (q % 2 ? K.pant : K.pantB); }, { tapaFin: K.pantB, jit: .05 });
-      loft(m, [rec(cx - .165, cx + .165, 0, -.20, .30), rec(cx - .155, cx + .155, .11, -.19, .30), rec(cx - .12, cx + .12, .28, -.16, .13)], K.piel, { tapaIni: K.pielOsc, tapaFin: K.pielB, jit: .04 });   /* pie descalzo */
-      caja(m, cx - .16, cx + .16, 0, .115, .30, .54, K.pielB, null, .04);                                                          /* dedos */
+      var ys = [.80, .87, .97, 1.10, 1.24, 1.34, 1.42, 1.50, 1.60, 1.90, 2.30, 2.62], rs = [.165, .205, .222, .225, .212, .20, .205, .212, .218, .236, .242, .222];
+      loft(m, ys.map(function (y, q) { return A(y, rs[q]).map(jf); }), function (t, q) { return (t * 3 + q * 5) % 7 < 2 ? K.pantB : K.pant; }, { tapaIni: K.pant, tapaFin: K.pantB, jit: .10 });
+      ys = [.24, .30, .38, .50, .66, .80, .87]; rs = [.152, .152, .157, .166, .176, .186, .192];
+      loft(m, ys.map(function (y, q) { return A(y, rs[q]); }), function (t, q) { return t === 5 ? K.botaB : K.bota; }, { tapaFin: K.botaOsc, jit: .08 });
+      loft(m, [A(.36, .176), A(.47, .182)], K.botaCorrea, { tapaIni: K.botaOsc, tapaFin: K.botaCorrea, jit: .05 });                  /* correa del tobillo y su hebilla */
+      caja(m, cx + sg * .13, cx + sg * .20, .375, .455, .02, .11, K.tacha, null, .04);
+      loft(m, [rec(cx - .172, cx + .172, .055, -.225, .30), rec(cx - .165, cx + .165, .18, -.21, .30), rec(cx - .14, cx + .14, .31, -.17, .15)], function () { return K.bota; }, { tapaFin: K.bota, jit: .05 });
+      caja(m, cx - .182, cx + .182, 0, .058, -.235, .30, K.botaOsc, null, .04);                                                     /* suela y taco */
+      caja(m, cx - .17, cx + .17, .058, .19, .30, .555, K.botaB, null, .05);                                                        /* punta de la bota */
+      caja(m, cx - .182, cx + .182, 0, .058, .30, .575, K.botaOsc, null, .04);
+      roca(m, [cx + sg * .13, .66, .10], [sg * .8, 0, .6], .085, .17, .04, 5, { hun: .03, cols: [K.rocaB, K.roca, K.rocaOsc] });   /* placa de piedra en la caña */
+      loft(m, [A(1.37, .222), A(1.46, .228)], K.cueroOsc, { jit: .05 });                                                            /* correa de la rodillera */
+      roca(piel(PESO.rodilla(sg)), [cx, 1.43, .19], [0, .05, 1], .17, .19, .11, 5, { hun: .05, rot: PI / 2, c0: sg + 1, pico: 1.3 });
     }
     pierna(1); pierna(-1);
 
-    /* ---------------- BOTAS DE ROCA (v36): bloque facetado que envuelve el pie y sube por el tobillo ---------------- */
+    /* ---------------- BOTAS DE ROCA (v36): bloque facetado que envuelve la bota y sube por la caña ---------------- */
     for (s = -1; s <= 1; s += 2) {
       var bo = s > 0 ? P.botaIzq : P.botaDer, bx = s * PX;
-      loft(bo, [rec(bx - .25, bx + .25, -.02, -.30, .62), rec(bx - .29, bx + .29, .16, -.34, .68), rec(bx - .26, bx + .26, .36, -.31, .44), rec(bx - .25, bx + .25, .58, -.27, .27), rec(bx - .19, bx + .19, .76, -.20, .20)].map(function (r) { return r.map(jm); }),
+      loft(bo, [rec(bx - .26, bx + .26, -.02, -.31, .64), rec(bx - .30, bx + .30, .16, -.35, .70), rec(bx - .27, bx + .27, .36, -.32, .46), rec(bx - .265, bx + .265, .58, -.285, .285), rec(bx - .23, bx + .23, .80, -.24, .24)].map(function (r) { return r.map(jm); }),
         function (t, q) { return (q + t) % 3 === 0 ? K.rocaOsc : (q % 2 ? K.roca : K.rocaB); }, { tapaIni: K.rocaOsc, tapaFin: K.rocaLuz, jit: .1 });
-      caja(bo, bx - .05, bx + .05, .12, .40, .50, .66, K.ambar, null, .02); caja(bo, bx + s * .22, bx + s * .31, .20, .46, -.06, .06, K.ambar, null, .02);
+      caja(bo, bx - .05, bx + .05, .12, .40, .52, .68, K.ambar, null, .02); caja(bo, bx + s * .23, bx + s * .32, .20, .46, -.06, .06, K.ambar, null, .02);
     }
 
     /* ---------------- PLACAS de la Piel de piedra: pecho, hombros y canillas ---------------- */
@@ -2031,22 +2188,94 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
         for (q = 0; q < n; q++) { cs.push([q, (q + 1) % n, n + q]); cs.push([(q + 1) % n, n + (q + 1) % n, n + q]); }
         solido(m, F.concat(B), cs, K.roca, .12);
       }
-      losa(P.placaPecho, [[-.50, 3.86], [-.02, 3.92], [-.04, 3.36], [-.40, 3.22], [-.56, 3.52]], .30, .50);
-      losa(P.placaPecho, [[.06, 3.90], [.52, 3.82], [.56, 3.46], [.34, 3.18], [.04, 3.34]], .30, .49);
-      losa(P.placaPecho, [[-.30, 3.16], [.26, 3.12], [.20, 2.92], [-.22, 2.94]], .28, .44);
+      losa(P.placaPecho, [[-.42, 3.86], [-.02, 3.92], [-.04, 3.36], [-.34, 3.22], [-.47, 3.52]], .30, .54);
+      losa(P.placaPecho, [[.06, 3.90], [.44, 3.82], [.47, 3.46], [.29, 3.18], [.04, 3.34]], .30, .53);
+      losa(P.placaPecho, [[-.30, 3.16], [.26, 3.12], [.20, 2.92], [-.22, 2.94]], .30, .52);
       for (s = -1; s <= 1; s += 2) {
-        var R = [ani(6, s * .72, 3.52, 0, .25, .29, r6), ani(6, s * .74, 3.76, 0, .33, .36, r6), ani(6, s * .72, 3.98, 0, .29, .31, r6), ani(6, s * .66, 4.12, 0, .13, .15, r6)].map(function (r) { return r.map(jm); });
+        var R = [ani(6, s * (BX + .02), 3.52, 0, .27, .31, r6), ani(6, s * (BX + .04), 3.76, 0, .35, .38, r6), ani(6, s * (BX + .02), 3.98, 0, .31, .33, r6), ani(6, s * (BX - .04), 4.14, 0, .13, .15, r6)].map(function (r) { return r.map(jm); });
         loft(s > 0 ? P.placaIzq : P.placaDer, R, function (t, q) { return (q + t) % 3 === 0 ? K.rocaOsc : (q % 2 ? K.roca : K.rocaB); }, { tapaIni: K.rocaOsc, tapaFin: K.rocaLuz, jit: .1 });
         var c = s > 0 ? P.placaCanIzq : P.placaCanDer, cx = s * PX;
-        solido(c, [[cx - .20, .62, .14], [cx + .20, .62, .14], [cx + .23, 1.30, .16], [cx - .23, 1.30, .16], [cx - .14, .66, .30], [cx + .14, .66, .30], [cx + .16, 1.36, .33], [cx - .16, 1.36, .33]].map(jm),
+        solido(c, [[cx - .21, .62, .14], [cx + .21, .62, .14], [cx + .24, 1.30, .16], [cx - .24, 1.30, .16], [cx - .15, .66, .33], [cx + .15, .66, .33], [cx + .17, 1.36, .36], [cx - .17, 1.36, .36]].map(jm),
           [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]], K.rocaB, .12);
+      }
+    })();
+
+    /* ---------------- TELAS: la malla de cada paño se escribe en coordenadas de la tela (s: columna, t: fila) y se corta por celdas ----------------
+       Cada vertice queda como mezcla de las tres particulas de su medio cuadro, mas una capa (los bordes y el emblema van apenas por encima). */
+    var TV = [];   /* por vertice: ia, ib, ic, wa, wb, wc, capa, r, g, b */
+    function recorta(poly, a, b, c) {
+      var o = [], n = poly.length, q, p, r, dp, dr, k;
+      for (q = 0; q < n; q++) {
+        p = poly[q]; r = poly[(q + 1) % n]; dp = a * p[0] + b * p[1] + c; dr = a * r[0] + b * r[1] + c;
+        if (dp >= 0) o.push(p);
+        if ((dp > 0 && dr < 0) || (dp < 0 && dr > 0)) { k = dp / (dp - dr); o.push([p[0] + (r[0] - p[0]) * k, p[1] + (r[1] - p[1]) * k]); }
+      }
+      return o;
+    }
+    function pano(def, poly, col, capa, dentro, jit) {
+      var smin = 9, smax = -9, tmin = 9, tmax = -9, q, i, j, h, pc, ar = 0, n = poly.length, f, cc, e, p, u, v, ia, ib, ic, w, nr = def.nr, base = def.ini;
+      for (q = 0; q < n; q++) { smin = Math.min(smin, poly[q][0]); smax = Math.max(smax, poly[q][0]); tmin = Math.min(tmin, poly[q][1]); tmax = Math.max(tmax, poly[q][1]); ar += poly[q][0] * poly[(q + 1) % n][1] - poly[(q + 1) % n][0] * poly[q][1]; }
+      if ((ar > 0) === !dentro) poly = poly.slice().reverse();     /* por fuera la cara mira hacia afuera; por dentro, al reves */
+      for (i = Math.max(0, Math.floor(smin)); i < Math.min(def.nc - 1, Math.ceil(smax)); i++) for (j = Math.max(0, Math.floor(tmin)); j < Math.min(nr - 1, Math.ceil(tmax)); j++) for (h = 0; h < 2; h++) {
+        pc = recorta(recorta(recorta(recorta(poly, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
+        pc = h ? recorta(pc, -1, 1, i - j) : recorta(pc, 1, -1, j - i);
+        if (pc.length < 3) continue;
+        for (q = 1; q < pc.length - 1; q++) {
+          if (Math.abs((pc[q][0] - pc[0][0]) * (pc[q + 1][1] - pc[0][1]) - (pc[q + 1][0] - pc[0][0]) * (pc[q][1] - pc[0][1])) < 1e-7) continue;
+          f = 1 + (L.azar() - .5) * 2 * (jit == null ? .05 : jit); cc = typeof col === 'function' ? col(i, j, h) : col;
+          for (e = 0; e < 3; e++) {
+            p = pc[e ? q + e - 1 : 0]; u = Math.min(1, Math.max(0, p[0] - i)); v = Math.min(1, Math.max(0, p[1] - j));
+            ia = base + i * nr + j; ic = base + (i + 1) * nr + j + 1;
+            if (h) { ib = base + i * nr + j + 1; w = [1 - v, v - u, u]; TV.push(ia, ic, ib, w[0], w[2], w[1]); }
+            else { ib = base + (i + 1) * nr + j; w = [1 - u, u - v, v]; TV.push(ia, ib, ic, w[0], w[1], w[2]); }
+            TV.push(capa, Math.min(1, cc[0] * f), Math.min(1, cc[1] * f), Math.min(1, cc[2] * f));
+          }
+        }
+      }
+    }
+    (function () {
+      var F = FALDA, i, j, q, sg, LF = FY0 - FY1, hem = .115 / LF * NF, fil0 = NF - hem - .075 / LF * NF, fil1 = NF - hem - .045 / LF * NF, tA, tB, key;
+      function ancho(i, t) { var j = Math.min(NF - 1, Math.floor(t)), f = t - j, a = F.pt(i, j), b = F.pt(i + 1, j), c = F.pt(i, j + 1), d = F.pt(i + 1, j + 1); return lar(res(b, a)) * (1 - f) + lar(res(d, c)) * f; }
+      /* paño base: por fuera verde oscuro en facetas grandes, por dentro mas oscuro */
+      pano(F, [[0, 0], [8, 0], [8, NF], [0, NF]], function (i, j, h) { return (i * 3 + j * 5 + h) % 7 < 2 ? K.tunB : K.tun; }, 0, false, .07);
+      pano(F, [[0, 0], [8, 0], [8, NF], [0, NF]], K.tunInt, 0, true, .08);
+      /* ruedo oliva y borde de la abertura de adelante (de ancho parejo en el paño) */
+      pano(F, [[0, NF - hem], [8, NF - hem], [8, NF], [0, NF]], K.borde, 1, false, .05);
+      pano(F, [[0, NF - hem], [8, NF - hem], [8, NF], [0, NF]], K.olivaOsc, -1, true, .05);
+      for (j = 0; j < NF; j++) for (sg = 0; sg < 2; sg++) {
+        var c0 = sg ? 7 : 0, w0 = .085 / ancho(c0, j + .001), w1 = .085 / ancho(c0, j + .999), l0 = .125 / ancho(c0, j + .001), l1 = .125 / ancho(c0, j + .999), g0 = .03 / ancho(c0, j + .5), ja = Math.max(j, NF * .66), jb = Math.min(j + 1, fil1);
+        var X = sg ? function (x) { return 8 - x; } : function (x) { return x; };
+        pano(F, [[X(0), j], [X(w0), j], [X(w1), j + 1], [X(0), j + 1]], K.borde, 1, false, .05);
+        if (jb > ja) pano(F, [[X(l0 + (l1 - l0) * (ja - j)), ja], [X(l0 + (l1 - l0) * (ja - j) + g0), ja], [X(l0 + (l1 - l0) * (jb - j) + g0), jb], [X(l0 + (l1 - l0) * (jb - j)), jb]], K.borde, 1, false, .04);   /* filete */
+      }
+      pano(F, [[.3, fil0], [2.0, fil0], [2.0, fil1], [.3, fil1]], K.borde, 1, false, .04);
+      pano(F, [[6.0, fil0], [7.7, fil0], [7.7, fil1], [6.0, fil1]], K.borde, 1, false, .04);
+      /* banda oliva: baja en V hacia el centro de la espalda, sube en los costados y vuelve a bajar hacia la abertura */
+      key = [[0, .50, .585], [2, .44, .525], [4, .59, .66], [6, .44, .525], [8, .50, .585]];
+      for (q = 0; q < 4; q++) { tA = key[q]; tB = key[q + 1]; pano(F, [[tA[0], tA[1] * NF], [tB[0], tB[1] * NF], [tB[0], tB[2] * NF], [tA[0], tA[2] * NF]], K.borde, 1, false, .05); }
+      /* emblema de tierra: marco, espiral y las dos E espalda con espalda */
+      function emblema(s0, t0, hw, hh, gr) {
+        var ws = ancho(Math.min(7, Math.floor(s0)), t0), ht = LF / NF, a, r, k, sp = [];
+        function linea(pts) { trazo(pts.map(function (p) { return [p[0] * hw, p[1] * hh]; }), gr).forEach(function (qd) { pano(F, qd.map(function (p) { return [s0 + p[0] / ws, t0 - p[1] / ht]; }), K.borde, 2, false, .03); }); }
+        linea([[-1, -1], [1, -1], [1, .02], [.52, 1], [-.52, 1], [-1, .02], [-1, -1]]);
+        for (k = 0; k <= 11; k++) { a = -PI / 2 - k * .62; r = .40 - k * .03; sp.push([Math.cos(a) * r * (hh / hw) * .95, .40 + Math.sin(a) * r * .95]); }
+        linea(sp);
+        for (k = -1; k <= 1; k += 2) { linea([[k * .78, -.20], [k * .14, -.20], [k * .14, -.76], [k * .78, -.76]]); linea([[k * .78, -.48], [k * .14, -.48]]); }
+      }
+      emblema(4, .79 * NF, .25, .20, .033);
+      emblema(.52, .785 * NF, .15, .19, .027); emblema(7.48, .785 * NF, .15, .19, .027);
+      /* cintas de la venda */
+      for (q = 1; q < 3; q++) {
+        pano(TELAS[q], [[0, 0], [1, 0], [1, 3], [0, 3]], function (i, j, h) { return (j + h) % 2 ? K.vendaLuz : K.venda; }, 0, false, .05);
+        pano(TELAS[q], [[0, 0], [1, 0], [1, 3], [0, 3]], K.vendaB, 0, true, .05);
       }
     })();
 
     var mod = L.empaquetar(P, orden, altura, ALTO_REF), k = altura / ALTO_REF, n = 0, o = 0, q, v, w, g, nom = [], idx = {};
     /* ---- la piel: posiciones de reposo, color por cara y dos huesos con su peso por vertice ---- */
     SK.forEach(function (g) { n += g.t.length / 3; });
-    var pos = new Float32Array(n * 3), b0 = new Uint8Array(n), b1 = new Uint8Array(n), pw = new Float32Array(n), col = new Float32Array(n * 3);
+    var nS = n, nT = TV.length / 10; n = nS + nT;
+    var pos = new Float32Array(nS * 3), b0 = new Uint8Array(nS), b1 = new Uint8Array(nS), pw = new Float32Array(nS), col = new Float32Array(n * 3);
     function hueso(h) { if (!(h in idx)) { idx[h] = nom.length; nom.push(h); } return idx[h]; }
     SK.forEach(function (g) {
       for (q = 0; q < g.t.length; q += 3, o++) {
@@ -2055,18 +2284,40 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
         i = Math.floor(q / 9) * 3; col[o * 3] = g.c[i]; col[o * 3 + 1] = g.c[i + 1]; col[o * 3 + 2] = g.c[i + 2];
       }
     });
+    /* ---- las telas: tres particulas y sus pesos por vertice ---- */
+    var ti = new Uint16Array(nT * 3), tw = new Float32Array(nT * 4), PT = new Float32Array(NPART * 3), EPS = .011 * k;
+    for (q = 0; q < nT; q++) { o = q * 10; ti[q * 3] = TV[o]; ti[q * 3 + 1] = TV[o + 1]; ti[q * 3 + 2] = TV[o + 2]; tw[q * 4] = TV[o + 3]; tw[q * 4 + 1] = TV[o + 4]; tw[q * 4 + 2] = TV[o + 5]; tw[q * 4 + 3] = TV[o + 6] * EPS; col[(nS + q) * 3] = TV[o + 7]; col[(nS + q) * 3 + 1] = TV[o + 8]; col[(nS + q) * 3 + 2] = TV[o + 9]; }
     mod.triangulos += n / 3;
     mod.piel = {
-      n: n, pos: pos, col: col, huesos: nom, b0: b0, b1: b1, w: pw,
-      /* d: Float32Array de n*9 (posicion, normal, color por vertice). mt: matrices de LP.matrices(modelo, pose) */
+      n: n, pos: pos, col: col, huesos: nom, b0: b0, b1: b1, w: pw, nTela: nT,
+      /* d: Float32Array de n*9 (posicion, normal, color por vertice). mt: matrices de LP.matrices(modelo, pose).
+         Las telas salen de la ultima simulacion (poseTierra.tela, que se llama justo antes); si no hubo, cuelgan rigidas de su hueso */
       posar: function (mt, d) {
-        var M = [], i, o, x, y, z, a, b, px, py, pz, f, ux, uy, uz, vx, vy, vz, nx, ny, nz, l;
+        var M = [], i, o, x, y, z, a, b, c, px, py, pz, f, ux, uy, uz, vx, vy, vz, nx, ny, nz, l, S = poseTierra.telaAct, e, t, T, wa, wb, wc;
+        poseTierra.telaAct = null;
         for (i = 0; i < nom.length; i++) M.push(mt[nom[i]]);
-        for (i = 0, o = 0; i < n; i++, o += 9) {
+        for (i = 0, o = 0; i < nS; i++, o += 9) {
           x = pos[i * 3]; y = pos[i * 3 + 1]; z = pos[i * 3 + 2]; a = M[b0[i]]; f = pw[i];
           px = a[0] * x + a[4] * y + a[8] * z + a[12]; py = a[1] * x + a[5] * y + a[9] * z + a[13]; pz = a[2] * x + a[6] * y + a[10] * z + a[14];
           if (f > 0) { b = M[b1[i]]; px += (b[0] * x + b[4] * y + b[8] * z + b[12] - px) * f; py += (b[1] * x + b[5] * y + b[9] * z + b[13] - py) * f; pz += (b[2] * x + b[6] * y + b[10] * z + b[14] - pz) * f; }
           d[o] = px; d[o + 1] = py; d[o + 2] = pz; d[o + 6] = col[i * 3]; d[o + 7] = col[i * 3 + 1]; d[o + 8] = col[i * 3 + 2];
+        }
+        /* particulas de las telas, en el mismo espacio que la piel */
+        for (e = 0; e < TELAS.length; e++) {
+          t = TELAS[e]; a = S ? mt.raiz : mt[t.hueso]; T = S ? S.out : t.T;
+          for (i = t.ini * 3, b = i + t.nc * t.nr * 3, c = S ? i : 0; i < b; i += 3, c += 3) {
+            x = T[c] * k; y = T[c + 1] * k; z = T[c + 2] * k;
+            PT[i] = a[0] * x + a[4] * y + a[8] * z + a[12]; PT[i + 1] = a[1] * x + a[5] * y + a[9] * z + a[13]; PT[i + 2] = a[2] * x + a[6] * y + a[10] * z + a[14];
+          }
+        }
+        for (i = 0, o = nS * 9; i < nT; i++, o += 9) {
+          a = ti[i * 3] * 3; b = ti[i * 3 + 1] * 3; c = ti[i * 3 + 2] * 3; wa = tw[i * 4]; wb = tw[i * 4 + 1]; wc = tw[i * 4 + 2]; f = tw[i * 4 + 3];
+          px = PT[a] * wa + PT[b] * wb + PT[c] * wc; py = PT[a + 1] * wa + PT[b + 1] * wb + PT[c + 1] * wc; pz = PT[a + 2] * wa + PT[b + 2] * wb + PT[c + 2] * wc;
+          if (f) {
+            ux = PT[b] - PT[a]; uy = PT[b + 1] - PT[a + 1]; uz = PT[b + 2] - PT[a + 2]; vx = PT[c] - PT[a]; vy = PT[c + 1] - PT[a + 1]; vz = PT[c + 2] - PT[a + 2];
+            nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx; l = -f / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); px += nx * l; py += ny * l; pz += nz * l;
+          }
+          d[o] = px; d[o + 1] = py; d[o + 2] = pz; x = (nS + i) * 3; d[o + 6] = col[x]; d[o + 7] = col[x + 1]; d[o + 8] = col[x + 2];
         }
         for (o = 0; o < n * 9; o += 27) {   /* caras planas: la normal se recalcula con el triangulo ya doblado */
           ux = d[o + 9] - d[o]; uy = d[o + 10] - d[o + 1]; uz = d[o + 11] - d[o + 2]; vx = d[o + 18] - d[o]; vy = d[o + 19] - d[o + 1]; vz = d[o + 20] - d[o + 2];
@@ -2503,6 +2754,7 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
   function panos(o) {
     var a = (o.piernaIzq && o.piernaIzq.rx) || 0, b = (o.piernaDer && o.piernaDer.rx) || 0;
     o.faldonF = { rx: Math.max(-1.05, Math.min(0, a, b) * .82) }; o.faldonT = { rx: Math.min(1.05, Math.max(0, a, b) * .82) };
+    a = o.brazoIzq || {}; o.hombrera = { rx: entre((a.rx || 0) * .30, -.5, .4), rz: entre((a.rz || 0) * .45, -.12, .6) };     /* la hombrera sube con el brazo, a medias */
     return o;
   }
   /* pose de v27 -> huesos nuevos: el giro del torso se reparte entre cintura y pecho, el de la cabeza entre cuello y cabeza, y el pie
@@ -2823,17 +3075,43 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
     if (k2 > 0) { E = aterriza(vacia(), .42); E.raiz.dy = (E.raiz.dy || 0) + V.h; o = mezO(o, E, k2); }
     return voltea(o, -TAU * suave(c01(w / .94)), V.h * ALTO_REF);
   }
-  /* agarrado de la cara delantera del muro, que a la vista queda cerca de z = -2.15: espalda contra la piedra, manos atras, un pie con la planta en el muro */
+  /* pose reflejada: lo que hacia el lado izquierdo lo hace el derecho */
+  function espejo(o) {
+    var r = {}, n, m, a, b, k;
+    for (n in o) {
+      m = /Izq$/.test(n) ? n.slice(0, -3) + 'Der' : /Der$/.test(n) ? n.slice(0, -3) + 'Izq' : n; a = o[n]; b = {};
+      for (k in a) b[k] = (k === 'ry' || k === 'rz' || k === 'dx') ? -a[k] : a[k];
+      r[m] = b;
+    }
+    return r;
+  }
+  /* VIAJE (v40): va colgado de la cara delantera del muro (a la vista queda cerca de z = -2.15) con UN solo brazo. El cuerpo de costado y echado hacia
+     afuera, la mano de atras agarrada al canto de arriba de la piedra con el brazo estirado, los dos pies apoyados en el muro y el otro brazo abierto hacia adelante para el equilibrio.
+     V.m = -1 lo refleja (lo pide el motor segun de que lado mira la camara, para que siempre se vea el pecho y el brazo que agarra). */
   function viaP(V) {
-    var o = vacia(), y0 = V.h * ALTO_REF, s = V.s || 0, zw = -2.15, tr = Math.sin(s * 61) * .012 + Math.sin(s * 97) * .007;
-    o.raiz = { rx: .06, rz: tr * .9, dy: V.h + (-.12 + tr) / ALTO_REF, dz: -1.75 / ALTO_REF };
-    o.pelvis = { rx: .10 }; o.cintura = { rx: -.14, ry: .05 }; o.torso = { rx: -.13, ry: .08 };
-    o.cuello = { rx: .10 }; o.cabeza = { rx: .16 + tr, ry: -.10 };
-    punoA(o, 'Izq', [1.50, y0 + 3.80, zw + .10], [1, -.7, .35]); punoA(o, 'Der', [-1.46, y0 + 4.02, zw + .10], [-1, -.7, .35]);
-    ikPierna(o, 'Der', [-.34, y0 + 1.30, zw + .30], R3({ rx: 1.30 }), [-.35, 0, 1]);
-    ikPierna(o, 'Izq', [.36, y0 + TOB + .05, zw + .42], R3({ rx: .25, ry: .2 }), [.4, 0, 1]);
+    var o = vacia(), y0 = V.h * ALTO_REF, s = V.s || 0, zw = -2.15, tr = Math.sin(s * 61) * .012 + Math.sin(s * 97) * .007, ba = Math.sin(s * 3.4), W, Si;
+    var yaw = -1.12, Rr = mm(inclina(.20, 1, .46 + .03 * ba), Ry(yaw)), pc = mv(Rr, [0, CAD, 0]);
+    o.raiz = eul(Rr, { ry: yaw });
+    o.raiz.dx = (.05 - pc[0]) / ALTO_REF; o.raiz.dy = (y0 + 2.12 + tr - pc[1]) / ALTO_REF; o.raiz.dz = (zw + .88 - pc[2]) / ALTO_REF;
+    o.pelvis = { rx: .06 }; o.cintura = { rx: -.06, ry: .14, rz: -.07 }; o.torso = { rx: -.10, ry: .22, rz: -.09 };
+    o.cuello = { rx: .04, ry: .34 }; o.cabeza = { rx: .06 + tr, ry: .46, rz: .05 };
+    /* la mano derecha agarra el muro arriba y atras: el brazo queda casi estirado y sostiene el peso */
+    var Gm = [-.30, y0 + 2.58, zw + .03], Sd, dm, it;   /* el canto de arriba del muro queda cerca de y = 3.8 */
+    for (it = 0; it < 3; it++) {   /* si el brazo no alcanza la piedra, el cuerpo se arrima lo que falte */
+      Sd = art(fk(o), 'brazoDer'); dm = lar(res(Gm, Sd)) - (LB + LA + MUN - PUNO) * .985; poseTierra.viaD = dm;
+      if (dm <= 0) break;
+      o.raiz.dx += (Gm[0] - Sd[0]) / (dm + 1.7) * dm * 1.05 / ALTO_REF; o.raiz.dy += (Gm[1] - Sd[1]) / (dm + 1.7) * dm * .5 / ALTO_REF; o.raiz.dz += (Gm[2] - Sd[2]) / (dm + 1.7) * dm * 1.05 / ALTO_REF;
+    }
+    punoA(o, 'Der', Gm, [0, -.5, -1]);   /* codo abajo, sin torcer el brazo (antes quedaba girado casi media vuelta) */
+    /* el brazo libre: suelto hacia adelante y abajo, abierto para el equilibrio, se mece con el viaje */
+    W = fk(o); Si = art(W, 'brazoIzq');
+    punoA(o, 'Izq', sum(Si, [-.22 + .05 * ba, -.62 + .12 * ba, 1.30]), [.5, -.9, -.4]);
+    /* los pies en la piedra: el de atras alto y recogido, el otro mas abajo empujando */
+    ikPierna(o, 'Der', [-.26, y0 + 1.16, zw + .33], mm(Ry(-.5), R3({ rx: 1.18 })), [-.85, .1, .5]);
+    ikPierna(o, 'Izq', [.30, y0 + .50, zw + .40], mm(Ry(-.35), R3({ rx: .62 })), [-.55, 0, .85]);
     o.cinta = { rx: -.45 }; o.mono = { rx: -.35 };
-    return panos(o);
+    MURO = zw + .10;
+    return panos(V.m < 0 ? espejo(o) : o);
   }
   function poseViaje(p) {
     var V = poseTierra.via, o = vacia(), i, c, sg, w, u;
@@ -2932,13 +3210,15 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
   }
 
   function poseTierra(nombre, t, r) {
-    t = t || 0;
+    t = t || 0; MURO = null;
     var o, i, cl, S = Math.sin, b;
     if (nombre === 'quieto') {
       /* reposo: plantado con un pie adelante, respira; los brazos van en guardia */
       cl = CL.reposo; o = muestra(cl, t / cl.T * cl.n, true, null, vacia());
       b = S(t * 2.5);
-      aGuardia(o, .78);
+      /* brazos sueltos a los costados, codos apenas doblados */
+      o.brazoIzq = { rx: .06, ry: 0, rz: .16 }; o.anteIzq = { rx: -.30 }; o.brazoDer = { rx: .06, ry: 0, rz: -.16 }; o.anteDer = { rx: -.30 };
+      o.manoIzq = { rx: 0, ry: 0, rz: 0 }; o.manoDer = { rx: 0, ry: 0, rz: 0 };
       o.brazoIzq.rx += .03 * b; o.anteIzq.rx += .05 * S(t * 2.5 - .6); o.brazoDer.rx += .03 * S(t * 2.5 - .4); o.anteDer.rx += .05 * S(t * 2.5 - 1);
       o.mono = { rx: .02 * b };
     } else if (nombre === 'caminar') {
@@ -3024,6 +3304,137 @@ canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
 
   /* donde agarran la cadena las dos manos (punto medio de los puños), en el espacio del modelo */
   poseTierra.agarre = function (q) { var W = fk(q), a = punto(W, 'anteIzq', [BX, PUNO, .02]), b = punto(W, 'anteDer', [-BX, PUNO, .02]); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))]; };
+
+  /* =================================================================== TELAS EN MOVIMIENTO (v40)
+     poseTierra.tela(q, st, x, y, ang, k, dt, t): un paso de la simulacion de los faldones y de las cintas de la venda. Es SOLO dibujo: st es la memoria
+     visual de esa unidad (vive en el motor, fuera de la partida, igual que los pies clavados) y nada de aqui vuelve al juego.
+     Las particulas viven en el mundo (ejes del mundo, unidades del modelo), asi la tela se queda atras con la velocidad, se pasa al frenar, flamea en los
+     saltos y las volteretas y se asienta sola. Cada fila tira hacia su forma de reposo (cosida al hueso), el aire la frena, y las piernas, el tronco y la
+     cabeza la empujan hacia afuera para que no los atraviese. q: pose final del cuadro · x, y, ang: donde esta y hacia donde mira · k: unidades del mundo por unidad del modelo */
+  var MURO = null, TOCA = new Uint8Array(NPART);
+  function largosTela(d) {
+    var nr = d.nr, c, r, a, b, lv = [], lh = [], lc = [];
+    for (c = 0; c < d.nc; c++) for (r = 0; r < nr; r++) {
+      a = d.pt(c, r); lv.push(r ? lar(res(a, d.pt(c, r - 1))) : 0); lc.push(r ? lc[lc.length - 1] + lv[lv.length - 1] : 0); lh.push(c < d.nc - 1 ? lar(res(d.pt(c + 1, r), a)) : 0);
+    }
+    d.lv = lv; d.lh = lh; d.lc = lc;
+  }
+  function capsulasTela(W, falda) {
+    var C = [], a, b, c, d, e, f;
+    function cap(p, q, r) { C.push(p[0], p[1], p[2], q[0], q[1], q[2], r); }
+    if (falda) {
+      a = art(W, 'piernaIzq'); b = art(W, 'pieIzq'); c = art(W, 'tobIzq'); d = art(W, 'piernaDer'); e = art(W, 'pieDer'); f = art(W, 'tobDer');
+      cap(a, b, .262); cap(b, c, .25); cap(d, e, .262); cap(e, f, .25);
+      /* pies y botas: la tela no los atraviesa (punta un poco mas alla del dedo) */
+      cap(c, punto(W, 'tobIzq', [PX, .10, .42]), .21); cap(f, punto(W, 'tobDer', [-PX, .10, .42]), .21);
+      cap(punto(W, 'pelvis', [0, 2.42, 0]), [(b[0] + e[0]) / 2, (b[1] + e[1]) / 2, (b[2] + e[2]) / 2], .20);
+      cap(punto(W, 'pelvis', [0, 2.45, 0]), punto(W, 'torso', [0, 3.7, 0]), .385);
+      cap(punto(W, 'pelvis', [-.2, 2.42, 0]), punto(W, 'pelvis', [.2, 2.42, 0]), .345);
+    } else {
+      a = punto(W, 'cabeza', [0, 4.38, .05]); cap(a, a, .225);
+      cap(punto(W, 'cuello', [0, 4.15, .02]), punto(W, 'torso', [0, 3.5, -.02]), .335);
+      cap(punto(W, 'torso', [-.40, 3.80, -.03]), punto(W, 'torso', [.40, 3.80, -.03]), .32);
+    }
+    return C;
+  }
+  poseTierra.tela = function (q, st, x, y, ang, k, dt, t) {
+    var W = fk(q), sn = Math.sin(ang), cs = Math.cos(ang), ox = x / k, oz = y / k, N = NPART, e, d, B, R, p, i, j, o, c, r, mx, my, mz, T0, T1, P, V, X, n, h, s, al,
+      nc, nr, gx, gy, gz, wU, hx, hz, tx, ty, tz, ax, ay, az, sp, am, km, cc, dx, dy, dz, l, f, it, C, CF, CC, u, qx, qy, qz, ex, ey, ez, ll, w, rr, o2, L0, piso, mu;
+    t = t || 0;
+    if (!st.P) { st.P = new Float64Array(N * 3); st.V = new Float64Array(N * 3); st.X = new Float64Array(N * 3); st.T0 = new Float64Array(N * 3); st.T1 = new Float64Array(N * 3); st.out = new Float32Array(N * 3); st.ini = 0; }
+    P = st.P; V = st.V; X = st.X; T0 = st.T0; T1 = st.T1;
+    for (e = 0; e < TELAS.length; e++) {
+      d = TELAS[e]; if (!d.lv) largosTela(d); B = W(d.hueso); R = B.R; p = B.p;
+      /* la tela cuelga: parada, cada columna baja derecha desde su costura aunque el cuerpo se incline (solo gira con el rumbo del hueso);
+         con el cuerpo volcado (voltereta, tumbado) sigue al hueso entero y el aire hace el resto. wU: cuanto cuelga */
+      l = Math.sqrt(R[0] * R[0] + R[6] * R[6]); wU = rampa((R[4] - .3) / .5) * rampa((l - .3) / .4); d.wU = wU; hx = R[0] / (l || 1); hz = R[6] / (l || 1);
+      for (i = 0, o = d.ini * 3; i < d.T.length; i += 3, o += 3) {
+        j = i - (i / 3 % d.nr) * 3; qx = d.T[i] - d.T[j]; qy = d.T[i + 1] - d.T[j + 1]; qz = d.T[i + 2] - d.T[j + 2];
+        mx = R[0] * d.T[j] + R[1] * d.T[j + 1] + R[2] * d.T[j + 2] + p[0]; my = R[3] * d.T[j] + R[4] * d.T[j + 1] + R[5] * d.T[j + 2] + p[1]; mz = R[6] * d.T[j] + R[7] * d.T[j + 1] + R[8] * d.T[j + 2] + p[2];
+        mx += (R[0] * qx + R[1] * qy + R[2] * qz) * (1 - wU) + (hx * qx - hz * qz) * wU; my += (R[3] * qx + R[4] * qy + R[5] * qz) * (1 - wU) + qy * wU; mz += (R[6] * qx + R[7] * qy + R[8] * qz) * (1 - wU) + (hz * qx + hx * qz) * wU;
+        T1[o] = ox + sn * mx + cs * mz; T1[o + 1] = my; T1[o + 2] = oz - cs * mx + sn * mz;
+      }
+    }
+    if (!st.ini) { P.set(T1); T0.set(T1); V.fill(0); st.ini = 1; }
+    else {
+      dx = T1[0] - T0[0]; dy = T1[1] - T0[1]; dz = T1[2] - T0[2];
+      if (dx * dx + dy * dy + dz * dz > 5) for (i = 0; i < N * 3; i += 3) { P[i] += dx; P[i + 1] += dy; P[i + 2] += dz; T0[i] += dx; T0[i + 1] += dy; T0[i + 2] += dz; }   /* salto de lugar: la tela viaja con el cuerpo */
+    }
+    if (dt > 0) {
+      if (dt > .05) dt = .05;
+      CF = capsulasTela(W, true); CC = capsulasTela(W, false); mu = MURO;
+      n = Math.ceil(dt / .0085); h = dt / n;
+      for (s = 1; s <= n; s++) {
+        al = s / n;
+        for (e = 0; e < TELAS.length; e++) {
+          d = TELAS[e]; nc = d.nc; nr = d.nr; B = W(d.hueso).R; cc = d.c; C = e ? CC : CF;
+          f = d.g * (1 - d.wU); gx = f * (sn * B[1] + cs * B[7]); gy = f * (B[4] - 1); gz = f * (-cs * B[1] + sn * B[7]);
+          for (c = 0; c < nc; c++) for (r = 0; r < nr; r++) {
+            o = (d.ini + c * nr + r) * 3;
+            tx = T0[o] + (T1[o] - T0[o]) * al; ty = T0[o + 1] + (T1[o + 1] - T0[o + 1]) * al; tz = T0[o + 2] + (T1[o + 2] - T0[o + 2]) * al;
+            if (!r) { P[o] = X[o] = tx; P[o + 1] = X[o + 1] = ty; P[o + 2] = X[o + 2] = tz; continue; }
+            km = d.km[r]; sp = Math.sqrt(V[o] * V[o] + V[o + 1] * V[o + 1] + V[o + 2] * V[o + 2]); am = d.fl * sp * r / (nr - 1); i = o * .7;
+            /* memoria hacia su forma, roce con el aire (la deja atras al correr), freno contra el vaiven (que no rebote) y el flameo */
+            ex = (T1[o] - T0[o]) / dt; ey = (T1[o + 1] - T0[o + 1]) / dt; ez = (T1[o + 2] - T0[o + 2]) / dt;
+            ax = km * (tx - P[o]) - cc * V[o] - 5 * (V[o] - ex) + gx + am * Math.sin(t * 17.3 + i * 2.1);
+            ay = km * (ty - P[o + 1]) - cc * V[o + 1] - 5 * (V[o + 1] - ey) + gy + am * .6 * Math.sin(t * 13.1 + i * 1.3);
+            az = km * (tz - P[o + 2]) - cc * V[o + 2] - 5 * (V[o + 2] - ez) + gz + am * Math.cos(t * 15.7 + i * 1.7);
+            f = (P[o + 1] - ty) / .12; if (f > 0) ay -= 45 * d.wU * (f > 1 ? 1 : f);   /* levantada por una pierna o por el envion, cae con su peso */
+            V[o] += ax * h; V[o + 1] += ay * h; V[o + 2] += az * h;
+            X[o] = P[o]; X[o + 1] = P[o + 1]; X[o + 2] = P[o + 2];
+            P[o] += V[o] * h; P[o + 1] += V[o + 1] * h; P[o + 2] += V[o + 2] * h;
+            /* tope del vuelo: no se aparta de su forma mas que una parte de lo que cuelga (el cuerpo si puede empujarla mas alla) */
+            dx = P[o] - tx; dy = P[o + 1] - ty; dz = P[o + 2] - tz; l = dx * dx + dy * dy + dz * dz; f = d.lc[c * nr + r] * (nc > 2 ? .55 : .95);
+            if (l > f * f) { f /= Math.sqrt(l); P[o] = tx + dx * f; P[o + 1] = ty + dy * f; P[o + 2] = tz + dz * f; }
+          }
+          for (it = 0; it < 2; it++) {
+            /* a lo ancho: el paño no se estira ni se arruga del todo */
+            for (r = 1; r < nr; r++) for (c = 0; c < nc - 1; c++) {
+              o = (d.ini + c * nr + r) * 3; o2 = o + nr * 3; L0 = d.lh[c * nr + r];
+              dx = P[o2] - P[o]; dy = P[o2 + 1] - P[o + 1]; dz = P[o2 + 2] - P[o + 2]; l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+              f = l > L0 * 1.03 ? (l - L0 * 1.03) / l * .5 : l < L0 * .62 ? (l - L0 * .62) / l * .5 : 0;
+              if (f) { P[o] += dx * f; P[o + 1] += dy * f; P[o + 2] += dz * f; P[o2] -= dx * f; P[o2 + 1] -= dy * f; P[o2 + 2] -= dz * f; }
+            }
+            /* a lo largo: cada particula cuelga a su distancia de la de arriba */
+            for (c = 0; c < nc; c++) for (r = 1; r < nr; r++) {
+              o = (d.ini + c * nr + r) * 3; o2 = o - 3; L0 = d.lv[c * nr + r];
+              dx = P[o] - P[o2]; dy = P[o + 1] - P[o2 + 1]; dz = P[o + 2] - P[o2 + 2]; l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; f = L0 / l;
+              P[o] = P[o2] + dx * f; P[o + 1] = P[o2 + 1] + dy * f; P[o + 2] = P[o2 + 2] + dz * f;
+            }
+            /* el cuerpo empuja la tela hacia afuera (en el espacio del modelo) */
+            for (c = 0; c < nc; c++) for (r = 1; r < nr; r++) {
+              o = (d.ini + c * nr + r) * 3; dx = P[o] - ox; dz = P[o + 2] - oz; mx = sn * dx - cs * dz; mz = cs * dx + sn * dz; my = P[o + 1]; piso = 0;
+              for (u = 0; u < C.length; u += 7) {
+                ex = C[u + 3] - C[u]; ey = C[u + 4] - C[u + 1]; ez = C[u + 5] - C[u + 2]; ll = ex * ex + ey * ey + ez * ez;
+                w = ll > 1e-9 ? ((mx - C[u]) * ex + (my - C[u + 1]) * ey + (mz - C[u + 2]) * ez) / ll : 0; w = w < 0 ? 0 : w > 1 ? 1 : w;
+                qx = mx - C[u] - ex * w; qy = my - C[u + 1] - ey * w; qz = mz - C[u + 2] - ez * w; rr = C[u + 6]; l = qx * qx + qy * qy + qz * qz;
+                if (l < rr * rr) { l = Math.sqrt(l) || 1e-6; f = rr / l; mx = C[u] + ex * w + qx * f; my = C[u + 1] + ey * w + qy * f; mz = C[u + 2] + ez * w + qz * f; piso = 1; }
+              }
+              if (!e && mu !== null && mz < mu) { mz = mu; piso = 1; }
+              if (my < .04) { my = .04; piso = 1; }
+              if (piso) { P[o] = ox + sn * mx + cs * mz; P[o + 1] = my; P[o + 2] = oz - cs * mx + sn * mz; TOCA[o / 3] = 1; }
+            }
+          }
+          for (c = 0; c < nc; c++) for (r = 1; r < nr; r++) {
+            o = (d.ini + c * nr + r) * 3; V[o] = (P[o] - X[o]) / h; V[o + 1] = (P[o + 1] - X[o + 1]) / h; V[o + 2] = (P[o + 2] - X[o + 2]) / h;
+            if (TOCA[o / 3]) { TOCA[o / 3] = 0; if (V[o + 1] > 0) V[o + 1] *= .2; }   /* lo que levanta una pierna no sale despedido */
+            sp = V[o] * V[o] + V[o + 1] * V[o + 1] + V[o + 2] * V[o + 2];
+            if (sp > 2025) { sp = 45 / Math.sqrt(sp); V[o] *= sp; V[o + 1] *= sp; V[o + 2] *= sp; }
+          }
+        }
+      }
+    }
+    T0.set(T1);
+    /* salida: particulas en el espacio de la raiz (posar les aplica la matriz de la raiz, con su escala) */
+    B = W('raiz'); R = B.R; p = B.p; o2 = st.out;
+    for (o = 0; o < N * 3; o += 3) {
+      dx = P[o] - ox; dz = P[o + 2] - oz; mx = sn * dx - cs * dz - p[0]; mz = cs * dx + sn * dz - p[2]; my = P[o + 1] - p[1];
+      o2[o] = R[0] * mx + R[3] * my + R[6] * mz; o2[o + 1] = R[1] * mx + R[4] * my + R[7] * mz; o2[o + 2] = R[2] * mx + R[5] * my + R[8] * mz;
+    }
+    poseTierra.telaAct = st;
+    return st;
+  };
+  poseTierra.telas = TELAS;
 
   G.crearTierra = crearTierra;
   G.poseTierra = poseTierra;
@@ -5638,7 +6049,7 @@ const PALETA_CAZ={cap:'#1f5f8a',capB:'#2a78a8',capBorde:'#ffc94d',capInt:'#12344
   cafe:'#2f4f78',cafeB:'#37598a',cafeOsc:'#1d2f4a',crema:'#ffc94d',cremaB:'#e0a93a',pelo:'#d8663a',peloB:'#b54c28',ojo:'#2f8fe0',arco:'#bcd4e6',arcoB:'#8fb2cc',pluma:'#f2513a',manga:'#f3ecd8',hombrera:'#ffd778',hombreraB:'#d9a23c'};
 const FICHA3={
   cazadora:{crear:()=>o=>crearElfa({...o,heroe:1,paleta:PALETA_CAZ}),pose:()=>poseElfa,alto:256,ref:6.3,boca:{_:['arco',[.8565,2.74,.19]]},rad:1.15,nace:'luz',post:o=>poseElfa.post(o),sec:[['capa',1,.42,.3],['faldon',0,.12,.14]]},
-  tierra:{crear:()=>crearTierra,pose:()=>poseT3,alto:250,ref:6,boca:{_:['rocaDer',[-.70,2.05,.1],'rocaIzq',[.70,2.05,.1]],Q:['tobDer',[-.3,.05,.2]]},rad:1.68,nace:'luz',pre:preT3,post:postT3,suave:1,sec:[['cinta',1,.4,.3],['mono',0,.22,.26],['faldon',0,.12,.16]]},
+  tierra:{crear:()=>crearTierra,pose:()=>poseT3,alto:250,ref:6,boca:{_:['rocaDer',[-.54,2.05,.1],'rocaIzq',[.54,2.05,.1]],Q:['tobDer',[-.3,.05,.2]]},rad:1.68,nace:'luz',pre:preT3,post:postT3,suave:1,sec:[['cinta',1,.4,.3],['mono',0,.22,.26],['faldon',0,.12,.16]]},
   jugador:{crear:()=>crearMago,pose:()=>poseMago,alto:262,ref:6.3,boca:{_:['anteDer',[-.89,2,0]],W:['anteIzq',[.89,2,0]],R:['anteIzq',[.89,2,0],'anteDer',[-.89,2,0]]},rad:1.15,nace:'luz',sec:[['punta',1,-.3,-.3],['barba',0,.1,.22],['melena',0,.24,.3],['faldon',0,.12,.16]]},
   linea:{crear:()=>crearTiradora,pose:()=>poseTiradora,alto:234,ref:8,boca:{_:['arma',[-1.06,7.2,-.04]]},rad:1.25,sec:[['pelo',0,.3,.3],['faldon',0,.14,.2]]},
   raiz:{crear:()=>crearHechicera,pose:()=>poseHechicera,alto:232,ref:7.5,boca:{_:['anteDer',[-.91,3.3,.02]]},rad:1.25,nace:'surge',sec:[['alaIzq',1,0,0,.3],['alaDer',1,0,0,-.3],['cola',1,.25,.3],['faldon',0,.16,.2]]},
@@ -6306,7 +6717,7 @@ function preT3(u,a){const p=u.o,m=!u.menu&&p.met,t=G?G.t:0;let Mp=null;
   {const c=!u.menu&&p.cast,k=c&&c.h;let Su=null,Vi=null;
     if(k==='S'){const f=t<c.ts?0:1;Su={f,s:t-(f?c.ts:c.t0),w:f?clamp((t-c.ts)/PD.SURF,0,1):clamp((t-c.t0)/(c.ts-c.t0),0,1),h:alturaP(p,t),g:c.gi||0}}
     else if(k==='K'){const s=t-c.t0,f=s<PD.PRE?2:3;Su={f,s:f===2?s:s-PD.PRE,w:f===2?s/PD.PRE:clamp((s-PD.PRE)/PD.VOL,0,1),h:alturaP(p,t),g:0}}
-    else if(k==='V'){const f=t<c.ts?0:1;Vi={f,s:t-(f?c.ts:c.t0),w:f?clamp((t-c.ts)/(c.fin-c.ts),0,1):clamp((t-c.t0)/(c.ts-c.t0),0,1),h:alturaP(p,t),gi:c.g0}}
+    else if(k==='V'){const f=t<c.ts?0:1;Vi={f,s:t-(f?c.ts:c.t0),w:f?clamp((t-c.ts)/(c.fin-c.ts),0,1):clamp((t-c.t0)/(c.ts-c.t0),0,1),h:alturaP(p,t),gi:c.g0,m:Math.cos(a.ang)<-.05?-1:1}}
     poseTierra.sur=Su;poseTierra.via=Vi}
   {const gL=!u.menu&&a&&a.g&&a.g.clip==='Q2'?a.g:null;poseTierra.lat=gL?{s:a.t-gL.t0}:null} // el latigazo va por segundos
   {const g=!u.menu&&a&&a.g,f=g?g.clip==='P1'?1:g.clip==='P2'?2:g.clip==='Q3'?3:0:0;poseTierra.pat=f?{f,w:clamp((a.t-g.t0)/Math.max(.01,g.fin-g.t0),0,1),v:a.t>=g.fin?a.t-g.fin:-1}:null}
@@ -6320,6 +6731,7 @@ function postT3(q,u,a){
   const libre=!!u.menu||u.muerte!==undefined||!!u.arr||!!u.vol||!!(a.g&&/^(P1|P2|Q3)$/.test(a.g.clip))||(a.nace&&a.t-a.t0<.45);
   const kT=FICHA3.tierra.alto/FICHA3.tierra.ref*(u.esc||1);
   poseTierra.pisar(q,a.pies||(a.pies={}),p.x,p.y,a.ang,kT,a.dt||0,libre);
+  {const st=a.tela||(a.tela={});poseTierra.tela(q,st,p.x,p.y,a.ang,kT,st.c===CUADRO?0:a.dt||0,a.t);st.c=CUADRO} // v40: faldones y cintas (memoria visual en ANIM, nunca en G)
   if(!u.menu&&p.met){const z=poseTierra.agarre(q),sn=Math.sin(a.ang),cs=Math.cos(a.ang);a.mh=[p.x+(sn*z[0]+cs*z[2])*kT,p.y+(-cs*z[0]+sn*z[2])*kT,z[1]*kT];a.mhc=CUADRO;a.mhd=z[3]*kT}
   const gA=a.g;if(gA&&gA.clip==='A'&&!gA.gol&&a.t>=gA.fin){gA.gol=1;const z=poseTierra.golpe(q,!!gA.pu),sn=Math.sin(a.ang),cs=Math.cos(a.ang);
     a.gol={t:a.t,x:p.x,y:p.y,ang:a.ang,f:z.m[2]*kT,s:z.m[0]*kT,z:z.m[1]*kT,px:p.x+(sn*z.p[0]+cs*z.p[2])*kT,py:p.y+(-cs*z.p[0]+sn*z.p[2])*kT}}
