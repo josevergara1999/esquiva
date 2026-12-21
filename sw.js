@@ -1,6 +1,6 @@
 // DodgersQ: siempre baja la versión nueva del juego si hay internet; sin internet abre la guardada.
-const V='dq-v74-mapa';
-const FIJOS=['fuentes/Outfit.ttf','peerjs.min.js','icono-192.png','icono-512.png','manifest.webmanifest','mapas/mapa_pintado.png','mapas/frente.png','mapas/agua_a.png','mapas/agua_b.png'];
+const V='dq-v76-cumbre';
+const FIJOS=['fuentes/Outfit.ttf','peerjs.min.js','icono-192.png','icono-512.png','manifest.webmanifest','mapas/mapa_pintado.png','mapas/frente.png','mapas/agua_a.png','mapas/agua_b.png','mapas/cumbre/pasto.jpg','mapas/cumbre/musgo.jpg','mapas/cumbre/tierra.jpg','mapas/cumbre/losa.jpg','mapas/cumbre/roca.jpg','mapas/cumbre/pino.jpg','mapas/cumbre/corteza.jpg','mapas/cumbre/valle.jpg','mapas/cumbre/medallon.jpg'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(V).then(c=>c.addAll(FIJOS)).catch(()=>{}))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
