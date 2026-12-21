@@ -1,6 +1,6 @@
 // DodgersQ: siempre baja la versión nueva del juego si hay internet; sin internet abre la guardada.
-const V='dq-v49-app';
-const FIJOS=['fuentes/Outfit.ttf','peerjs.min.js','icono-192.png','icono-512.png','manifest.webmanifest'];
+const V='dq-v74-mapa';
+const FIJOS=['fuentes/Outfit.ttf','peerjs.min.js','icono-192.png','icono-512.png','manifest.webmanifest','mapas/mapa_pintado.png','mapas/frente.png','mapas/agua_a.png','mapas/agua_b.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(V).then(c=>c.addAll(FIJOS)).catch(()=>{}))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
