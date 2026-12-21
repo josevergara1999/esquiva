@@ -8745,8 +8745,8 @@ function pintarValle75(){const I=IMG75.valle;if(!AG75||!I||!I.ok)return;const t=
     hojas y motas que flotan, capas de niebla del valle).
   - Tres mallas: ME (fijo: suelo, acantilado, valle, helechos...), MF (lo que puede tapar a alguien: pinos, rocas; cada objeto es un
     rango) y MT (transparente). Asi lo que tapa al personaje se dibuja aparte y semitransparente sin redibujar todo. */
-const M76={ok:false,listo:false,horneado:false,PR:2180,som:4096,err:'',n:{}};
-const C76={PASTO:0,MUSGO:1,TIERRA:2,LOSA:3,ROCA:4,HOJA:5,CORTEZA:6,VALLE:7,RUIDO:8,RUNA:9,LISO:10,N:11,SUELO:250};
+const M76={ok:false,listo:false,horneado:false,PR:2180,som:4096,err:'',n:{},RC:420,HP:7.5}; // v77: RC = medio lado de la plaza central (la piedra llega a ~0,9 RC), HP = alto del relieve
+const C76={PASTO:0,MUSGO:1,TIERRA:2,LOSA:3,ROCA:4,HOJA:5,CORTEZA:6,VALLE:7,RUIDO:8,RUNA:9,LISO:10,N:11,SUELO:250,PLAZA:252};
 const SOL76=(()=>{const v=[-.62,.22,.75],l=Math.hypot(...v);return v.map(a=>a/l)})();
 
 // ---- azar por coordenada y ruido (para relieve y texturas hechas aqui) ----
@@ -8791,7 +8791,7 @@ void main(){vec3 p=aP;float w=aC.a;
  fO:`#version 300 es
 precision highp float;precision highp sampler2DArray;precision highp sampler2DShadow;
 in vec3 vP;in vec3 vN;in vec3 vC;in vec2 vU;flat in float vL;in float vMo;in vec3 vS;
-uniform sampler2DArray uA;uniform sampler2D uG;uniform sampler2DShadow uSh;uniform vec3 uLd;uniform float uT,uSom,uTx;
+uniform sampler2DArray uA;uniform sampler2D uG,uPc,uPn,uPm;uniform sampler2DShadow uSh;uniform vec3 uLd;uniform float uT,uSom,uTx;
 out vec4 o;
 float som(){if(uSom<.5)return 1.;vec3 s=vS;if(s.x<=0.||s.x>=1.||s.y<=0.||s.y>=1.||s.z>=1.)return 1.;
  float a=texture(uSh,s);if(uSom>1.5){float r=uTx*1.7;
@@ -8800,7 +8800,12 @@ float som(){if(uSom<.5)return 1.;vec3 s=vS;if(s.x<=0.||s.x>=1.||s.y<=0.||s.y>=1.
  return a;}
 void main(){
  vec3 N=normalize(vN);if(dot(N,vec3(0.,.616,.788))<-.05)N=-N;
- vec3 alb=vL>200.?texture(uG,vU).rgb:texture(uA,vec3(vU,vL)).rgb;
+ vec3 alb;float pk=0.,pz=0.;
+ if(vL>251.){ // v77 plaza central: color pintado + relieve (normal y juntas oscuras sacadas de la pintura), fundida con el suelo de abajo
+  vec3 g=texture(uG,vP.xy/4360.+.5).rgb;vec3 pn=texture(uPn,vU).rgb;vec3 pm=texture(uPm,vU).rgb;pk=pm.r;pz=pm.g;
+  alb=mix(g,texture(uPc,vU).rgb*mix(1.,pn.b,.9),pk);
+  N=normalize(mix(N,normalize(vec3((pn.xy-.502)*3.6,1.)),pk));}
+ else alb=vL>200.?texture(uG,vU).rgb:texture(uA,vec3(vU,vL)).rgb;
  alb*=vC*2.;
  if(vMo>.02){vec3 mo=texture(uA,vec3(vP.xy*.0042+vP.z*.0017,1.)).rgb;float k=vMo*smoothstep(.30,.72,N.z+(mo.g-.32)*1.1);alb=mix(alb,mo*vec3(1.25,1.42,.95),k);}
  float ndl=dot(N,uLd),sh=som();
@@ -8808,6 +8813,7 @@ void main(){
  vec3 amb=mix(vec3(.43,.49,.57),vec3(.58,.66,.75),N.z*.5+.5);
  vec3 c=alb*(amb+vec3(.62,.52,.34)*lit);
  c+=alb*vec3(.10,.09,.05)*smoothstep(.75,1.,ndl)*sh; // un toque de luz en lo que mira al sol
+ if(pk>0.){float d=ndl-uLd.z;c*=1.+pk*(d>0.?min(d*1.9,.42)*(.35+.65*sh):max(d*1.5,-.48));} // canto que mira al sol brilla, el otro se apaga
  float h=-vP.z;
  if(h>60.){float n=texture(uA,vec3(vP.xy*.00037+uT*vec2(.0075,.003),8.)).r,n2=texture(uA,vec3(vP.yx*.0011-uT*vec2(.011,.004),8.)).r;
   float f=smoothstep(60.,2500.,h+(n-.5)*520.+(n2-.5)*160.)*.9;f=max(f,smoothstep(2300.,7500.,length(vP.xy))*.6);
@@ -8858,7 +8864,7 @@ M76.iniciar=function(){
   const prog=(v,f,us)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const o={p};for(const u of us)o[u]=gl.getUniformLocation(p,u);return o};
   try{
-    M76.pO=prog(GL76.vO,GL76.fO,['uM','uS','uT','uV','uA','uG','uSh','uLd','uSom','uTx']);
+    M76.pO=prog(GL76.vO,GL76.fO,['uM','uS','uT','uV','uA','uG','uSh','uLd','uSom','uTx','uPc','uPn','uPm']);
     M76.pS=prog(GL76.vS,GL76.fS,['uS']);
     M76.pT=prog(GL76.vT,GL76.fT,['uM','uT','uA']);
   }catch(e){M76.err='sombreador: '+e.message;console.warn('v76:',M76.err);return false}
@@ -8901,6 +8907,13 @@ M76.texSuelo=function(cv){const gl=M76.gl,tx=gl.createTexture();gl.activeTexture
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   if(M76.ani)gl.texParameterf(gl.TEXTURE_2D,M76.ani.TEXTURE_MAX_ANISOTROPY_EXT,8);M76.tG=tx;gl.activeTexture(gl.TEXTURE0)};
 
+// v77: las 3 texturas de la plaza (color, normal + juntas, mezcla + piedra + altura), directas de la imagen, con mipmaps y anisotropia
+M76.texPlaza=function(IMG){const gl=M76.gl;M76.tP=['plaza','plaza_n','plaza_m'].map((k,i)=>{const tx=gl.createTexture();gl.activeTexture(gl.TEXTURE3+i);gl.bindTexture(gl.TEXTURE_2D,tx);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,IMG[k]);gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    if(M76.ani)gl.texParameterf(gl.TEXTURE_2D,M76.ani.TEXTURE_MAX_ANISOTROPY_EXT,8);return tx});gl.activeTexture(gl.TEXTURE0)};
+
 // ---- subir una malla ----
 M76.sube=function(m){const gl=M76.gl,va=gl.createVertexArray(),vb=gl.createBuffer();gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,vb);
   gl.bufferData(gl.ARRAY_BUFFER,m.u.subarray(0,m.n*32),gl.STATIC_DRAW);
@@ -8938,9 +8951,9 @@ M76.sombras=function(tam){const gl=M76.gl;tam=Math.min(tam,M76.maxTex);M76.som=t
 M76.prepara=function(w,h,vx,vy,vw,vh,t,cal){const gl=M76.gl,c=M76.c;if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   M76.w=w;M76.h=h;M76.v=[vx,vy,vw,vh];M76.t=t;M76.cal=cal;const m=M76.mat(vx,vy,vw,vh);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,M76.tA);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,M76.tG);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,M76.tS);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,M76.tA);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,M76.tG);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,M76.tS);for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE3+i);gl.bindTexture(gl.TEXTURE_2D,M76.tP[i])}
   let p=M76.pO;gl.useProgram(p.p);gl.uniformMatrix4fv(p.uM,false,m);gl.uniformMatrix4fv(p.uS,false,M76.mS);gl.uniform1f(p.uT,t);gl.uniform1f(p.uV,cal===2?0:cal?7:9);
-  gl.uniform1i(p.uA,0);gl.uniform1i(p.uG,1);gl.uniform1i(p.uSh,2);gl.uniform3fv(p.uLd,SOL76);gl.uniform1f(p.uSom,cal===1?1:2);gl.uniform1f(p.uTx,1/M76.som);
+  gl.uniform1i(p.uA,0);gl.uniform1i(p.uG,1);gl.uniform1i(p.uSh,2);gl.uniform1i(p.uPc,3);gl.uniform1i(p.uPn,4);gl.uniform1i(p.uPm,5);gl.uniform3fv(p.uLd,SOL76);gl.uniform1f(p.uSom,cal===1?1:2);gl.uniform1f(p.uTx,1/M76.som);
   p=M76.pT;gl.useProgram(p.p);gl.uniformMatrix4fv(p.uM,false,m);gl.uniform1f(p.uT,t);gl.uniform1i(p.uA,0);
 };
 M76.opaco=function(b,i,n){const gl=M76.gl;gl.useProgram(M76.pO.p);gl.disable(gl.BLEND);gl.depthMask(true);gl.bindVertexArray(b.va);gl.drawArrays(gl.TRIANGLES,i,n)};
@@ -8957,107 +8970,68 @@ M76.pasadaB=function(fuera){const gl=M76.gl;gl.clearColor(0,0,0,0);gl.clear(gl.C
 M76.pasadaC=function(o,px){const gl=M76.gl;if(px){gl.enable(gl.SCISSOR_TEST);gl.scissor(px[0],M76.h-px[1]-px[3],px[2],px[3])}gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
   M76.opaco(M76.bF,o.r[0],o.r[1]);if(o.d&&o.d[1])M76.transp(o.d[0],o.d[1]);gl.disable(gl.SCISSOR_TEST)};
 
-/*==V76 MAPA CUMBRE 3D: la pintura del suelo (una textura grande, en el plano; despues va sobre el relieve con luz y sombras reales)==
-  Musgo de bosque en el borde, pasto con manchas de tono, tierra gastada, anillos de losas VIEJAS (gastadas, rotas, corridas, algunas
-  faltan, con musgo encima y pasto que se mete por los bordes), el medallon tallado, flores, hojas caidas y piedritas.
+/*==V77 MAPA CUMBRE 3D: la pintura del suelo (una textura grande, en el plano; despues va sobre el relieve con luz y sombras reales)==
+  Musgo de bosque en el borde; pasto nuevo en dos capas (distinta escala y giro) mezcladas a manchas con ruido, con manchas grandes de
+  luz calida y sombra fria para que no se note la repeticion; tierra a manchones (mas hacia la orilla de la arena) con el labio del pasto
+  dando sombra; asiento oscuro bajo la plaza central y las losas sueltas; flores, hojas caidas y piedritas.
+  Ya no hay anillos de losas: la plaza central y las losas sueltas son geometria (m77_extra.js).
   Aqui no van sombras del sol (las pone el mapa de sombras): solo la oscuridad de contacto al pie de cada cosa. */
 function suelo76(c,TS,IMG,O){
-  const R=K75.R,PR=M76.PR,r=mulberry(7603),rd=(a,b)=>a+r()*(b-a),k=TS/(2*PR);
+  const R=K75.R,PR=M76.PR,RC=M76.RC,r=mulberry(7703),rd=(a,b)=>a+r()*(b-a),k=TS/(2*PR);
   c.setTransform(k,0,0,k,TS/2,TS/2);const T0=c.getTransform();
   const pat=(g,key,tile,ox=0,oy=0,rot=0)=>{const p=g.createPattern(IMG[key],'repeat');p.setTransform(new DOMMatrix().translate(ox,oy).rotate(rot*57.29578).scale(tile/IMG[key].naturalWidth));return p};
   const tmp=()=>{const t=document.createElement('canvas');t.width=t.height=TS;const g=t.getContext('2d');g.setTransform(T0);return [t,g]};
   const pega=(t,al=1,op='source-over')=>{c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=al;c.globalCompositeOperation=op;c.drawImage(t,0,0);c.restore();t.width=t.height=1};
   const mancha=(g,u,v,R0,al,col='255,255,255')=>{const gr=g.createRadialGradient(u,v,0,u,v,R0);gr.addColorStop(0,`rgba(${col},${al})`);gr.addColorStop(.5,`rgba(${col},${al*.75})`);gr.addColorStop(1,`rgba(${col},0)`);g.fillStyle=gr;g.fillRect(u-R0,v-R0,2*R0,2*R0)};
-  const conTex=(g,key,tile)=>{g.globalCompositeOperation='source-in';g.fillStyle=pat(g,key,tile,rd(0,999),rd(0,999));g.fillRect(-PR,-PR,2*PR,2*PR);g.globalCompositeOperation='source-over'};
+  const conTex=(g,key,tile,ox=rd(0,999),oy=rd(0,999),rot=0)=>{g.globalCompositeOperation='source-in';g.fillStyle=pat(g,key,tile,ox,oy,rot);g.fillRect(-PR,-PR,2*PR,2*PR);g.globalCompositeOperation='source-over'};
   const todo=()=>c.fillRect(-PR,-PR,2*PR,2*PR);
+  // mapa de ruido: lienzo chico de n x n con un color y alfa = fn(u,v); se estira suave sobre todo el suelo
+  const mapa=(n,fn,col=[255,255,255])=>{const t=document.createElement('canvas');t.width=t.height=n;const g=t.getContext('2d'),d=g.createImageData(n,n),p=d.data,e=2*PR/n;
+    for(let j=0,i=0;j<n;j++)for(let x=0;x<n;x++,i+=4){p[i]=col[0];p[i+1]=col[1];p[i+2]=col[2];p[i+3]=255*fn(-PR+(x+.5)*e,-PR+(j+.5)*e)}g.putImageData(d,0,0);return t};
+  const pone=(g,m,dx=0,dy=0)=>{g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(m,-PR+dx,-PR+dy,2*PR,2*PR)};
   // 1) suelo de bosque en todo (borde): musgo, helechos pintados, flores
   c.fillStyle=pat(c,'musgo',540,13,71);todo();c.fillStyle='rgba(30,52,20,.22)';todo();
   // 2) pasto: hasta un poco mas alla de donde se camina, con orilla irregular (lenguas de pasto que entran al bosque)
   {const [t,g]=tmp();const gr=g.createRadialGradient(0,0,0,0,0,R+250);gr.addColorStop(0,'#fff');gr.addColorStop((R-10)/(R+250),'#fff');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(-PR,-PR,2*PR,2*PR);
     for(let i=0;i<70;i++){const a=r()*TAU,d=rd(R-20,R+330);mancha(g,Math.cos(a)*d,Math.sin(a)*d,rd(90,250),.85)}
-    conTex(g,'pasto',640);pega(t)}
-  c.fillStyle='rgba(104,114,64,.28)';c.beginPath();c.arc(0,0,R+260,0,TAU);c.fill(); // un poco mas oliva (menos verde chillon)
-  // manchas grandes de tono (calido donde da el sol, azulado y oscuro en otras): que no se note la repeticion
-  for(let i=0;i<230;i++){const a=r()*TAU,d=Math.sqrt(r())*(R+250),q=r();mancha(c,Math.cos(a)*d,Math.sin(a)*d,rd(140,460),rd(.07,.17),q<.42?'226,232,110':q<.75?'18,54,30':q<.9?'120,170,60':'60,110,110')}
-  // 3) tierra gastada: anillo entre las losas y el borde, a manchones (no parejo), y calvas sueltas
-  {const [t,g]=tmp();
-    for(let i=0;i<46;i++){const a=r()*TAU,q=fbm76(Math.cos(a)*1.7+4,Math.sin(a)*1.7+2,31,3);if(q<.46)continue;const d=rd(.76,1.03)*R;mancha(g,Math.cos(a)*d,Math.sin(a)*d,rd(120,290)*(.6+q),rd(.5,.85))}
-    for(let i=0;i<18;i++){const a=r()*TAU,d=rd(.26,.7)*R;mancha(g,Math.cos(a)*d,Math.sin(a)*d,rd(70,150),rd(.3,.55))}
-    conTex(g,'tierra',560);pega(t,.78)}
+    conTex(g,'pasto2',780,140,610);pega(t)}
+  //    segunda capa del mismo pasto, mas grande y girada, solo a manchas: rompe la reja de la repeticion
+  {const [t,g]=tmp();pone(g,mapa(192,(u,v)=>Math.hypot(u,v)>R+150?0:sua76((fbm76(u*.0019+3,v*.0019+9,61,3)-.43)/.14)));conTex(g,'pasto2',1090,333,517,2.2);pega(t,.94)}
+  // manchas grandes de tono: luz calida, sombra fria y un moteado mediano (mas contraste que v76)
+  const den=(u,v)=>1-sua76((Math.hypot(u,v)-R-120)/240);
+  pone(c,mapa(160,(u,v)=>.34*den(u,v)*sua76((fbm76(u*.0013+1,v*.0013+5,62,3)-.47)/.17),[240,236,96]));
+  pone(c,mapa(160,(u,v)=>.44*den(u,v)*sua76((fbm76(u*.0016+8,v*.0016+2,63,3)-.49)/.16),[8,40,30]));
+  pone(c,mapa(320,(u,v)=>.20*den(u,v)*sua76((fbm76(u*.0062+4,v*.0062+6,64,3)-.52)/.12),[14,46,16]));
+  pone(c,mapa(320,(u,v)=>.15*den(u,v)*sua76((fbm76(u*.0071+2,v*.0071+3,65,3)-.54)/.12),[226,238,110]));
+  // 3) tierra a manchones (tierra77): mas hacia la orilla, alguna calva adentro y un poco de suelo pisado junto a la plaza
+  {const m=mapa(TS>=4096?800:512,tierra77),[t,g]=tmp();
+    // el pasto de la orilla hace sombra sobre la tierra (el sol viene de arriba a la izquierda) y la tierra queda hundida
+    c.save();c.globalAlpha=.5;pone(c,mapa(256,(u,v)=>tierra77(u,v),[20,34,10]),-5,-6);c.restore();
+    pone(g,m);conTex(g,'tierra2',640,77,405);g.globalCompositeOperation='source-atop';g.fillStyle='rgba(64,50,34,.30)';g.fillRect(-PR,-PR,2*PR,2*PR);g.globalCompositeOperation='source-over'; // un poco mas apagada: que no grite contra el pasto
+    const [s,h]=tmp();h.fillStyle='rgba(30,18,6,.62)';h.fillRect(-PR,-PR,2*PR,2*PR);h.globalCompositeOperation='destination-in';pone(h,m);h.globalCompositeOperation='destination-out';pone(h,m,8,9);
+    g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-atop';g.drawImage(s,0,0);g.restore();s.width=s.height=1;
+    {const [s2,h2]=tmp();h2.fillStyle='rgba(255,226,160,.22)';h2.fillRect(-PR,-PR,2*PR,2*PR);h2.globalCompositeOperation='destination-in';pone(h2,m);h2.globalCompositeOperation='destination-out';pone(h2,m,-7,-8);
+      g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-atop';g.drawImage(s2,0,0);g.restore();s2.width=s2.height=1}
+    pega(t,.96);m.width=m.height=1}
   // 4) el bosque oscurece el suelo hacia el borde
   {const gr=c.createRadialGradient(0,0,R*.9,0,0,PR);gr.addColorStop(0,'rgba(16,34,18,0)');gr.addColorStop(.3,'rgba(16,34,18,.16)');gr.addColorStop(1,'rgba(10,26,16,.46)');c.fillStyle=gr;todo()}
-  // 5) losas. Cada una: sombra/junta, piedra con su tono, bisel (luz arriba-izquierda), desgaste, grietas, musgo y, a veces, un nudo tallado
-  const TONOS=['rgba(255,247,226,.10)','rgba(42,58,52,.15)','rgba(96,128,70,.16)','rgba(150,150,128,.06)','rgba(196,176,134,.10)','rgba(70,92,96,.12)'];
-  const forma=(g,P)=>{g.beginPath();for(const p of P)g.lineTo(p[0],p[1]);g.closePath()};
-  const LOSAS=[];
-  const losa=(P,glifo)=>{
-    let mx=0,my=0;for(const p of P){mx+=p[0];my+=p[1]}mx/=P.length;my/=P.length;const tam=Math.max(...P.map(p=>hyp(p[0]-mx,p[1]-my)));
-    c.save();c.translate(5,7);forma(c,P);c.fillStyle='rgba(18,34,16,.5)';c.fill();c.restore();
-    forma(c,P);c.lineJoin='round';c.strokeStyle='rgba(34,52,24,.55)';c.lineWidth=9;c.stroke();
-    forma(c,P);c.fillStyle=pat(c,'losa',rd(360,520),rd(0,999),rd(0,999),rd(0,6));c.fill();
-    c.fillStyle=TONOS[Math.floor(r()*TONOS.length)];c.fill();c.fillStyle='rgba(120,150,84,.13)';c.fill();
-    c.save();forma(c,P);c.clip();c.lineJoin='round';
-    // centro gastado (mas claro) y orilla mas oscura
-    mancha(c,mx+rd(-20,20),my+rd(-20,20),tam*.8,.10,'255,250,232');
-    c.save();c.translate(5,6);forma(c,P);c.strokeStyle='rgba(255,248,224,.34)';c.lineWidth=9;c.stroke();c.restore();
-    c.save();c.translate(-9,-11);forma(c,P);c.strokeStyle='rgba(24,34,30,.40)';c.lineWidth=11;c.stroke();c.restore();
-    // grietas
-    const ng=r()<.38?1:0;for(let q=0;q<ng;q++){const a=r()*TAU;let x=mx+Math.cos(a)*tam*1.1,y=my+Math.sin(a)*tam*1.1;const b=a+Math.PI+rd(-.7,.7),n=5+Math.floor(r()*3),L=tam*rd(.9,2)/n,Q=[[x,y]];
-      for(let i=0;i<n;i++){x+=Math.cos(b+rd(-.6,.6))*L;y+=Math.sin(b+rd(-.6,.6))*L;Q.push([x,y])}
-      const tr=(dx,dy,col,lw)=>{c.beginPath();Q.forEach((p,i)=>i?c.lineTo(p[0]+dx,p[1]+dy):c.moveTo(p[0]+dx,p[1]+dy));c.strokeStyle=col;c.lineWidth=lw;c.stroke()};
-      tr(1.6,2,'rgba(255,248,226,.28)',2.4);tr(0,0,'rgba(26,34,28,.62)',rd(2.2,4))}
-    // musgo que se la come desde las orillas
-    {const nm=Math.floor(r()*3.4);for(let q=0;q<nm;q++){const p=P[Math.floor(r()*P.length)];mancha(c,p[0]+rd(-16,16),p[1]+rd(-16,16),tam*rd(.35,.75),rd(.3,.55),r()<.5?'92,132,58':'70,112,52')}}
-    if(glifo){const s=tam*.33;c.translate(mx,my);c.rotate(Math.atan2(my,mx));
-      const nudo=()=>{c.beginPath();c.rect(-s*.7,-s*.7,s*1.4,s*1.4);c.moveTo(s*.45,0);c.arc(0,0,s*.45,0,TAU);c.moveTo(-s,0);c.lineTo(s,0);c.moveTo(0,-s);c.lineTo(0,s)};
-      c.translate(1.8,2.4);nudo();c.strokeStyle='rgba(255,250,230,.34)';c.lineWidth=3;c.stroke();c.translate(-1.8,-2.4);nudo();c.strokeStyle='rgba(34,44,38,.66)';c.lineWidth=4.2;c.stroke()}
-    c.restore();
-    forma(c,P);c.strokeStyle='rgba(30,42,30,.5)';c.lineWidth=2.6;c.stroke();
-    LOSAS.push(P);
-  };
-  // poligono de una losa de anillo: trapecio curvo con esquinas comidas, lados un poco chuecos y a veces una esquina rota
-  const poli=(a0,a1,r0,r1)=>{const n=Math.max(2,Math.ceil((a1-a0)*r1/85)),P=[],j0=rd(-6,6),j1=rd(-6,6),tw=rd(-.008,.008);
-    for(let i=0;i<=n;i++){const t=i/n,a=a0+(a1-a0)*t+tw,j=i&&i<n?rd(-5,5):0,q=r1+j0+(j1-j0)*t+j;P.push([Math.cos(a)*q,Math.sin(a)*q])}
-    for(let i=n;i>=0;i--){const t=i/n,a=a0+(a1-a0)*t-tw,j=i&&i<n?rd(-5,5):0,q=r0+j1*.6+(j0-j1)*.6*t+j;P.push([Math.cos(a)*q,Math.sin(a)*q])}
-    const m=(a0+a1)/2,rm=(r0+r1)/2,ux=Math.cos(m)*rm,uy=Math.sin(m)*rm;
-    for(const i of [0,n,n+1,2*n+1]){const p=P[i],l=hyp(ux-p[0],uy-p[1]),q=rd(8,24)/l;P[i]=[p[0]+(ux-p[0])*q,p[1]+(uy-p[1])*q]}
-    if(r()<.2){const i=[0,n,n+1,2*n+1][Math.floor(r()*4)],p=P[i],l=hyp(ux-p[0],uy-p[1]),q=rd(22,40)/l;P[i]=[p[0]+(ux-p[0])*q,p[1]+(uy-p[1])*q]} // esquina rota
-    return P};
-  // partir una losa en dos con un corte chueco (losa rota: queda una ranura con pasto)
-  const partir=(P)=>{let mx=0,my=0;for(const p of P){mx+=p[0];my+=p[1]}mx/=P.length;my/=P.length;const a=Math.atan2(my,mx)+Math.PI/2+rd(-.3,.3),nx=Math.cos(a),ny=Math.sin(a),A=[],B=[];
-    for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],dp=(p[0]-mx)*nx+(p[1]-my)*ny,dq=(q[0]-mx)*nx+(q[1]-my)*ny;(dp>=0?A:B).push(p);
-      if(dp*dq<0){const t=dp/(dp-dq),x=p[0]+(q[0]-p[0])*t,y=p[1]+(q[1]-p[1])*t;A.push([x+nx*6,y+ny*6]);B.push([x-nx*6,y-ny*6])}}
-    const corr=(Q,s)=>{const g=rd(.0,.025)*s,ca=Math.cos(g),sa=Math.sin(g),dx=nx*rd(1,5)*s,dy=ny*rd(1,5)*s;return Q.map(([x,y])=>[mx+(x-mx)*ca-(y-my)*sa+dx,my+(x-mx)*sa+(y-my)*ca+dy])};
-    return A.length>2&&B.length>2?[corr(A,1),corr(B,-1)]:[P]};
-  const BANDAS=[[300,440,0],[458,606,.02],[624,778,.04],[796,950,.08],[968,1112,.2],[1130,1262,.45]];
-  BANDAS.forEach(([r0,r1,skip],b)=>{let a=r()*TAU;const fin=a+TAU,rm=(r0+r1)/2,gap=rd(14,19)/rm;
-    while(a<fin-.05){let l=(r1-r0)*rd(1.05,2.0)/rm;if(a+l>fin-gap)l=fin-gap-a;if(l<.08){a=fin;break}
-      // sectores enteros donde el camino se perdio (solo en los anillos de afuera)
-      const falta=fbm76(Math.cos(a+l/2)*2.2+b*3.1,Math.sin(a+l/2)*2.2+7,53,3);
-      if(r()>=skip&&!(b>=3&&falta>.72-(b-3)*.07)){const o=b>=4?rd(-14,14):rd(-4,4),P=poli(a+gap/2,a+l-gap/2,r0+o+rd(0,8),r1+o-rd(0,8));
-        const piezas=l*rm>190&&r()<.1?partir(P):[P];for(const Q of piezas)losa(Q,b>=1&&b<=3&&piezas.length===1&&r()<.09)}
-      a+=l}});
-  for(let i=0;i<9;i++){const a=r()*TAU,d=rd(1290,1350),l=rd(90,170)/d;losa(poli(a,a+l,d,d+rd(80,115)),false)} // losas sueltas mas afuera
-  // 6) medallon tallado al centro, con su anillo de piedra
-  c.save();c.translate(7,9);c.beginPath();c.arc(0,0,288,0,TAU);c.fillStyle='rgba(18,34,16,.5)';c.fill();c.restore();
-  c.save();c.beginPath();c.arc(0,0,282,0,TAU);c.clip();c.rotate(.3);c.drawImage(IMG.medallon,-282,-282,564,564);c.rotate(-.3);
-  c.fillStyle='rgba(120,150,84,.12)';todo();c.fillStyle=pat(c,'musgo',300,40,90);for(let i=0;i<7;i++){const a=r()*TAU,d=rd(150,280),rx=rd(30,80);c.globalAlpha=rd(.3,.6);c.beginPath();c.ellipse(Math.cos(a)*d,Math.sin(a)*d,rx,rx*.6,a+1.57,0,TAU);c.fill()}
-  c.restore();c.globalAlpha=1;c.beginPath();c.arc(0,0,282,0,TAU);c.strokeStyle='rgba(28,40,30,.55)';c.lineWidth=4;c.stroke();
-  // 7) pasto que tapa las orillas de las losas: matas de textura de pasto sobre los bordes y hojitas sueltas
-  {const [t,g]=tmp();
-    for(const P of LOSAS){const n=2+Math.floor(r()*5);for(let q=0;q<n;q++){const i=Math.floor(r()*P.length),p=P[i],p2=P[(i+1)%P.length],f=r(),x=p[0]+(p2[0]-p[0])*f,y=p[1]+(p2[1]-p[1])*f;mancha(g,x+rd(-8,8),y+rd(-8,8),rd(16,46),rd(.7,1))}}
-    for(let i=0;i<26;i++){const a=r()*TAU;mancha(g,Math.cos(a)*rd(270,300),Math.sin(a)*rd(270,300),rd(20,50),.9)}
-    conTex(g,'pasto',420);pega(t,.92)}
-  c.lineCap='round';
-  for(const P of LOSAS){const n=6+Math.floor(r()*9);for(let q=0;q<n;q++){const i=Math.floor(r()*P.length),p=P[i],p2=P[(i+1)%P.length],f=r(),x=p[0]+(p2[0]-p[0])*f+rd(-5,5),y=p[1]+(p2[1]-p[1])*f+rd(-3,6);
-      c.strokeStyle=['rgba(150,196,84,.62)','rgba(62,112,44,.6)','rgba(104,160,60,.6)','rgba(190,214,100,.5)'][Math.floor(r()*4)];c.lineWidth=rd(2.4,4.6);c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+rd(-5,5),y-rd(6,12),x+rd(-11,11),y-rd(12,26));c.stroke()}}
-  // 8) oscuridad de contacto al pie de arboles, rocas y matas
+  // 5) asiento de la plaza central: suelo oscuro bajo las piedras (se ve en las juntas anchas) y un halo de contacto alrededor
+  {const gr=c.createRadialGradient(0,0,RC*.5,0,0,RC*1.24);gr.addColorStop(0,'rgba(12,28,10,.60)');gr.addColorStop(.52,'rgba(12,28,10,.56)');gr.addColorStop(.72,'rgba(12,28,10,.26)');gr.addColorStop(1,'rgba(12,28,10,0)');c.fillStyle=gr;c.beginPath();c.arc(0,0,RC*1.25,0,TAU);c.fill()}
+  // 6) losas sueltas: tierra removida y oscuridad de contacto debajo
+  for(const o of LOSAS77){const q=Math.max(o.w,o.d);mancha(c,o.u+4,o.v-3,q*.86,.5,'14,26,12')}
+  // 7) oscuridad de contacto al pie de arboles, rocas y matas
   for(const o of O){const q=o.t==='pino'?o.R*.55:o.t==='pila'?o.e*.95:o.t==='pasto'?o.R*.95:o.t==='mata'||o.t==='helecho'?o.R*.9:0;if(!q)continue;
     mancha(c,o.u+q*.12,o.v-q*.05,q*1.5,o.t==='pila'?.52:.4,'10,22,14')}
   // resplandor verde tenue al pie de las piedras con runa
   for(const o of O)if(o.t==='pila'&&o.ru)mancha(c,o.u,o.v+o.e*.9,o.e*1.5,.13,'110,255,170');
-  // 9) flores, hojas caidas y piedritas
-  for(let i=0;i<1300;i++){const a=r()*TAU,d=r()<.8?rd(R-90,PR-150):rd(300,R),u=Math.cos(a)*d,v=Math.sin(a)*d,q=i%7;c.globalAlpha=rd(.6,.95);
+  // 8) briznas pintadas: en el borde de la plaza, alrededor de las losas sueltas y en la orilla de la tierra
+  c.lineCap='round';const BR=['rgba(132,180,48,.75)','rgba(40,88,22,.75)','rgba(92,146,38,.75)','rgba(170,204,70,.6)'];
+  const brizna=(x,y,s=1)=>{const n=3+Math.floor(r()*3);for(let q=0;q<n;q++){const l=(q-(n-1)/2)*rd(5,9)*s;c.strokeStyle=BR[q?Math.floor(r()*4):1];c.lineWidth=rd(1.8,3.2)*s;c.beginPath();c.moveTo(x+l*.25,y);c.quadraticCurveTo(x+l*.5,y-rd(6,10)*s,x+l+rd(-3,3),y-rd(11,20)*s);c.stroke()}}; // una mata: 3 a 5 hojas en abanico desde el mismo pie
+  for(let i=0;i<170;i++){const a=r()*TAU,d=RC*rd(.86,1.14);brizna(Math.cos(a)*d,Math.sin(a)*d,.8)}
+  for(const o of LOSAS77){const cr=Math.cos(o.ro),sr=Math.sin(o.ro);for(let q=0;q<9;q++){const a=r()*TAU,x=Math.cos(a)*o.w*.58,y=Math.sin(a)*o.d*.6;brizna(o.u+x*cr-y*sr,o.v+x*sr+y*cr)}}
+  for(let i=0,n=0;i<60000&&n<620;i++){const a=r()*TAU,d=RC+Math.sqrt(r())*(R+60-RC),u=Math.cos(a)*d,v=Math.sin(a)*d,q=tierra77(u,v);if(q<.2||q>.75)continue;brizna(u,v);n++}
+  // 9) flores, hojas caidas y piedritas (las flores casi todas en el anillo del bosque: el pasto nuevo ya trae las suyas)
+  for(let i=0;i<1300;i++){const a=r()*TAU,d=r()<.8?rd(R-90,PR-150):rd(RC*1.3,R),u=Math.cos(a)*d,v=Math.sin(a)*d,q=i%7;c.globalAlpha=rd(.6,.95);
     if(q<5){c.fillStyle=['#8f8ce8','#c2aef4','#f2a65a','#efe7a6','#86b8f2'][q];const s=rd(2.6,5.2);for(let p=0;p<4;p++){c.beginPath();c.arc(u+Math.cos(p*1.57)*s*.8,v+Math.sin(p*1.57)*s*.8,s*.62,0,TAU);c.fill()}c.fillStyle='#fff6c8';c.beginPath();c.arc(u,v,s*.4,0,TAU);c.fill()}
     else if(q===5){c.fillStyle=['#c9762a','#d99a3a','#a85a24'][i%3];c.beginPath();c.ellipse(u,v,rd(5,9),rd(2.5,4),r()*3,0,TAU);c.fill()}
     else{const s=rd(5,12);c.fillStyle='rgba(20,32,20,.5)';c.beginPath();c.ellipse(u+2,v+3,s,s*.75,0,0,TAU);c.fill();c.fillStyle=['#8c9189','#a3a69a','#777d78'][i%3];c.beginPath();c.ellipse(u,v,s,s*.72,r()*3,0,TAU);c.fill();c.fillStyle='rgba(255,250,230,.3)';c.beginPath();c.ellipse(u-s*.25,v-s*.25,s*.5,s*.3,0,0,TAU);c.fill()}}
@@ -9162,10 +9136,10 @@ function arbusto76(m,u,v,z,R,r,tono,flor){m.capa=C76.LISO;m.mus=0;const c0=tono|
       lobulo76(m,[u+ca*R*.08,v+sa*R*.08,z+R*.1],[ca*ce,sa*ce,se],[-ca*se,-sa*se,ce],L,L*.36,cE76(c0,.45*q),cE76(c0,q),cE76(c1,q),.05,.3,.1,r);
       if(flor&&el>.5&&r()<.5){const p=[u+ca*ce*L*.8,v+sa*ce*L*.8,z+R*.1+se*L*.8+4];for(let f=0;f<3;f++){const g=f*2.1+a;lobulo76(m,p,[Math.cos(g)*.6,Math.sin(g)*.6,.52],[0,0,1],R*.14,R*.07,cE76(flor,.8),flor,[1,1,.9],.3,.3,0,r)}}}}}
 // ---- pasto: hojas finas curvas, oscuras abajo y claras en la punta ----
-function pasto76(m,u,v,z,R,h,n,r,k=1,claro){m.capa=C76.LISO;m.mus=0;const cb=claro?[.24,.44,.13]:[.11,.27,.09],cm=claro?[.36,.58,.18]:[.30,.53,.16];
+function pasto76(m,u,v,z,R,h,n,r,k=1,claro,vk=1){m.capa=C76.LISO;m.mus=0;const cb=claro===2?[.27,.45,.12]:claro?[.24,.44,.13]:[.11,.27,.09],cm=claro===2?[.42,.62,.17]:claro?[.36,.58,.18]:[.30,.53,.16],nn=claro===2?[0,.3,.95]:[]; // v77: claro===2 = pasto del suelo nuevo (recibe la luz como el suelo, no se ve como motas oscuras)
   for(let i=0;i<n;i++){const a=r()*TAU,q=Math.sqrt(r())*R,bx=u+Math.cos(a)*q,by=v+Math.sin(a)*q*.9,f=q/R,hh=h*(1-.45*f)*(.65+r()*.5),lx=Math.cos(a)*hh*(.15+.5*f)+(r()-.5)*hh*.3,ly=Math.sin(a)*hh*(.1+.3*f),w=(3.2+r()*3.6)*k,g=(r()-.5)*1.2,wx=Math.cos(g)*w,wy=Math.sin(g)*w;
     const ct=[[.58,.78,.26],[.70,.84,.34],[.46,.68,.22],[.80,.86,.40]][Math.floor(r()*4)],zb=z+(alt76(bx,by)-alt76(u,v));
-    const P=(t,s,c,wv)=>[bx+lx*t*t+wx*s*(1-t*.75),by+ly*t*t+wy*s*(1-t*.75),zb+hh*t,c[0],c[1],c[2],wv,.5+s*.3,t];
+    const P=(t,s,c,wv)=>[bx+lx*t*t+wx*s*(1-t*.75),by+ly*t*t+wy*s*(1-t*.75),zb+hh*t,c[0],c[1],c[2],wv*vk,.5+s*.3,t,...nn];
     const a0=P(0,-1,cb,0),b0=P(0,1,cb,0),a1=P(.5,-1,cm,.2),b1=P(.5,1,cE76(cm,.9),.2),tp=P(1,0,ct,.75);
     m.quad(a0,b0,b1,a1);m.tri(a1,b1,tp)}}
 // ---- raiz gigante: tubo de corteza que serpentea por el borde (en polar: [grados, radio]) ----
@@ -9299,8 +9273,10 @@ M76.armar=function(IMG){
   sT.niebla=[i0,MT.n-i0];i0=MT.n;
   for(const o of fijos)haz(o,ME,MT);
   sT.runasE=[i0,MT.n-i0];i0=MT.n;
+  const NUL77={quad(){},tri(){}};
   // pasto corto dentro de la arena (entre las losas y hacia la orilla) y en el anillo: se mueve con el viento
-  for(let i=0;i<360;i++){const a=r()*TAU,d=i<110?700+Math.sqrt(r())*700:1400+r()*520;if(d>borde76(a)-30)continue;const u=Math.cos(a)*d,v=Math.sin(a)*d,den=i<110?6:12;pasto76(ME,u,v,alt76(u,v),16+r()*22,(i<110?17:34)+r()*18,den,r,i<110?.75:1,i<110)}
+  for(let i=0;i<360;i++){const a=r()*TAU,d=i<110?700+Math.sqrt(r())*700:1400+r()*520;if(d>borde76(a)-30)continue;const u=Math.cos(a)*d,v=Math.sin(a)*d,den=i<110?6:12;pasto76(i<110?NUL77:ME,u,v,alt76(u,v),16+r()*22,(i<110?17:34)+r()*18,den,r,i<110?.75:1,i<110)}
+  escena77(ME,IMG); // v77: plaza central, losas sueltas y el pasto corto de adentro (el lazo de arriba sigue gastando el mismo azar, sin dibujar los de adentro)
   M76.sE=[0,ME.n]; // hasta aqui proyecta sombra
   // ----- valle, peñas y bosque de abajo (lejos: paralaje real) -----
   {const G=72,E=16500,c=2*E/G,mu=x=>{let t=(x+8250)/16500;t=((t%2)+2)%2;return t>1?2-t:t},zv=(x,y)=>-2520+560*fbm76(x*.00021+3,y*.00021+1,71,4)-260*sua76(1-Math.hypot(x,y)/3200);ME.capa=C76.VALLE;ME.mus=0;
@@ -9318,13 +9294,57 @@ M76.armar=function(IMG){
   // ----- subir todo -----
   M76.bE=M76.sube(ME);M76.bF=M76.sube(MF);M76.bT=M76.sube(MT);M76.sT=sT;M76.OF=OF;M76.O=O;M76.mS=M76.matSol();
   const baja=CAL.niv>=2||TAC.on||M76.maxTex<8192,TS=Math.min(M76.maxTex,baja?2048:4096); // PC lento o telefono: texturas a la mitad
-  M76.capas(IMG);
+  M76.capas(IMG);M76.texPlaza(IMG);
   const sc=document.createElement('canvas');sc.width=sc.height=TS;suelo76(sc.getContext('2d'),TS,IMG,O);M76.texSuelo(sc);sc.width=sc.height=1;
   M76.sombras(baja?2048:4096);
   M76.n={tri:[ME.n/3|0,MF.n/3|0,MT.n/3|0],obj:O.length,tapan:OF.length,suelo:TS,sombra:M76.som,ms:Math.round(performance.now()-t0)};
   M76.listo=true;
 };
 const rd76=(r,a,b)=>a+r()*(b-a);
+
+/*==V77 SUELO NUEVO (lo demas del mapa Cumbre no cambia)==
+  - Fuera los anillos de losas. Al centro, UNA plaza circular chica (M76.RC) de adoquines redondeados con medallon tallado: una malla
+    fina levantada con la altura sacada de la pintura (bisel real), con normales y juntas oscuras por pixel, y pasto 3D corto en las
+    juntas y en el borde. El borde se funde con el suelo (no es una calcomania).
+  - Pasto y tierra nuevos, mezclados a manchas con ruido; manchones de tierra hacia la orilla de la arena.
+  - Pocas losas sueltas, medio enterradas, en grupos (bloques 3D bajos con musgo). No bloquean: son solo dibujo.
+  Todo con su propio azar, para que pinos, rocas y helechos queden exactamente donde estaban. */
+// cuanta tierra hay en (u,v): 0 pasto ... 1 tierra. La usan la pintura del suelo y el pasto 3D (que no crece sobre la tierra)
+const tierra77=(u,v)=>{const d=Math.hypot(u,v),R=K75.R,rc=M76.RC;if(d>R+240||d<rc*.8)return 0;
+  const anillo=sua76((d/R-.56)/.34),q=(d-rc*1.22)/(rc*.3),junto=Math.exp(-q*q),f=fbm76(u*.0031+7.3,v*.0031+2.1,41,4)+(fbm76(u*.022,v*.022,43,2)-.5)*.075;
+  return sua76((f+.125*anillo+.085*junto-.672)/.045)*(1-sua76((d-R-30)/200))};
+// losas sueltas: [u,v,ancho,fondo,alto,giro,tono]. En grupos chicos, lejos de las 3 piedras de cobertura
+const LOSAS77=(()=>{const r=mulberry(7702),L=[];
+  for(const [g,d,n] of [[140,640,2],[316,850,3],[250,1040,2],[57,1060,3],[176,1160,2],[352,1200,1],[114,1215,2],[216,1250,1],[287,590,1],[24,1010,1]]){
+    const a=g*RAD,u0=Math.cos(a)*d,v0=Math.sin(a)*d,ro=r()*3;
+    for(let i=0;i<n;i++){const b=ro+i*2.3+r()*.8,q=i?104+r()*50:0,gr=i?.55+r()*.3:1;
+      L.push({u:u0+Math.cos(b)*q,v:v0+Math.sin(b)*q*.8,w:(118+r()*60)*gr,d:(80+r()*36)*gr,h:10+r()*6,ro:ro+(r()-.5)*.9,tn:Math.floor(r()*4)})}}
+  return L})();
+function escena77(ME,IMG){const r=mulberry(7701),RC=M76.RC,HP=M76.HP,T=512;
+  // lo que dice la pintura de la plaza en cada punto: [mezcla, piedra, altura]
+  const cv=document.createElement('canvas');cv.width=cv.height=T;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(IMG.plaza_m,0,0,T,T);const D=g.getImageData(0,0,T,T).data;cv.width=cv.height=1;
+  const mu=(s,t,k)=>{const x=Math.max(0,Math.min(T-1.001,s*T-.5)),y=Math.max(0,Math.min(T-1.001,t*T-.5)),i=x|0,j=y|0,fx=x-i,fy=y-j,o=(j*T+i)*4+k;return ((D[o]*(1-fx)+D[o+4]*fx)*(1-fy)+(D[o+T*4]*(1-fx)+D[o+T*4+4]*fx)*fy)/255};
+  M76.plaza=(u,v)=>{const s=(u/RC+1)/2,t=(v/RC+1)/2;return s<0||s>1||t<0||t>1?[0,0,0]:[mu(s,t,0),mu(s,t,1),mu(s,t,2)]};
+  // malla de la plaza: cada adoquin sube con su canto redondeado (4 u por celda)
+  ME.capa=C76.PLAZA;ME.mus=0;const N=152,pt=(i,j)=>{const s=i/N,t=j/N;return [(s*2-1)*RC,(t*2-1)*RC,1+mu(s,t,2)*HP,.5,.5,.5,0,s,t,0,0,1]};
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const s=(i+.5)/N,t=(j+.5)/N,a=s*2-1,b=t*2-1;if(a*a+b*b>1)continue;
+    if(mu(i/N,j/N,0)+mu((i+1)/N,j/N,0)+mu(i/N,(j+1)/N,0)+mu((i+1)/N,(j+1)/N,0)<.02)continue;ME.quad(pt(i,j),pt(i+1,j),pt(i+1,j+1),pt(i,j+1))}
+  // pasto 3D corto en las juntas (donde no hay piedra) y un cerco mas alto en el borde
+  let n=0;for(let i=0;i<9000&&n<170;i++){const a=r()*TAU,d=Math.sqrt(r())*RC*.92,u=Math.cos(a)*d,v=Math.sin(a)*d,p=M76.plaza(u,v);if(p[1]>.08||d<RC*.37)continue;
+    if(M76.plaza(u+5,v)[1]>.5||M76.plaza(u-5,v)[1]>.5||M76.plaza(u,v+5)[1]>.5&&M76.plaza(u,v-5)[1]>.5)if(r()<.5)continue; // junta angosta: menos
+    pasto76(ME,u,v,1.5,3+r()*5,7+r()*8,3,r,.5,2,.45);n++}
+  for(let i=0;i<190;i++){const a=r()*TAU,d=RC*(.84+r()*.26),u=Math.cos(a)*d,v=Math.sin(a)*d;if(M76.plaza(u,v)[1]>.15)continue;pasto76(ME,u,v,.5,7+r()*11,11+r()*13,5,r,.65,2,.6)}
+  // losas sueltas medio enterradas, con musgo y matas alrededor
+  const G=[[.55,.57,.61],[.60,.61,.62],[.51,.55,.59],[.62,.62,.60]];
+  for(const o of LOSAS77){ME.capa=C76.ROCA;const cr=Math.cos(o.ro),sr=Math.sin(o.ro),np=o.w>125?3:2,ws=[];let tot=0,x=-o.w/2;for(let i=0;i<np;i++){const q=.7+r()*.6;ws.push(q);tot+=q}
+    // cada losa esta partida en 2 o 3 trozos gruesos de canto redondeado, cada uno hundido y ladeado a su manera
+    for(let i=0;i<np;i++){const w=o.w*ws[i]/tot,xc=x+w/2,h=o.h*(1.25+r()*.6),dy=(r()-.5)*12,d=o.d*(.78+r()*.26);x+=w;ME.tile=250+r()*90;ME.mus=.10+r()*.2;
+      bloque76(ME,{u:o.u+xc*cr-dy*sr,v:o.v+xc*sr+dy*cr,z:-h*.45,w:w-8,d,h,rot:o.ro+(r()-.5)*.18,tono:G[(o.tn+i)%4],ch:Math.min(h*.42,9),est:.1,ix:(r()-.5)*.12,iy:(r()-.5)*.12},r)}
+    ME.mus=0;for(let k=0;k<9;k++){const a=r()*TAU,x=Math.cos(a)*o.w*.56,y=Math.sin(a)*o.d*.58;pasto76(ME,o.u+x*cr-y*sr,o.v+x*sr+y*cr,0,6+r()*9,11+r()*13,4,r,.65,2,.6)}}
+  // pasto corto por la arena: suelto donde hay pasto y mas tupido en la orilla de los manchones de tierra
+  for(let i=0,k=0;i<4000&&k<250;i++){const a=r()*TAU,d=RC*1.2+Math.sqrt(r())*(1400-RC*1.2),u=Math.cos(a)*d,v=Math.sin(a)*d;if(tierra77(u,v)>.3)continue;pasto76(ME,u,v,0,16+r()*22,15+r()*17,6,r,.75,2);k++}
+  for(let i=0,k=0;i<30000&&k<240;i++){const a=r()*TAU,d=RC*1.1+Math.sqrt(r())*(1420-RC*1.1),u=Math.cos(a)*d,v=Math.sin(a)*d,q=tierra77(u,v);if(q<.25||q>.7)continue;pasto76(ME,u,v,0,10+r()*14,13+r()*15,5,r,.7,2,.8);k++}
+}
 
 /*==V76 MAPA CUMBRE 3D: como se engancha con el juego==
   - pintarFondo76: carga las texturas, arma la escena (una vez) y deja en FIJOS una entrada por cada objeto que puede tapar a alguien.
@@ -9336,7 +9356,7 @@ const rd76=(r,a,b)=>a+r()*(b-a);
     objeto que tapa a su propia imagen; desde ahi el costo por cuadro es el de v75 (pegar imagenes). Sin viento ni particulas.
   - Sin WebGL2: se usa la pintura 2D de v75 (mapa_cumbre.js) tal cual. */
 const IMG76={};
-function cargar76(){if(IMG76.ini)return;IMG76.ini=1;const K=['pasto','musgo','tierra','losa','roca','pino','corteza','valle','medallon'];let n=0;
+function cargar76(){if(IMG76.ini)return;IMG76.ini=1;const K=['pasto','musgo','tierra','losa','roca','pino','corteza','valle','pasto2','tierra2','plaza','plaza_n','plaza_m'];let n=0;
   for(const k of K){const im=new Image();IMG76[k]=im;im.onload=()=>{if(++n===K.length){IMG76.listo=1;if(ORIG)ajustar()}};im.onerror=()=>console.warn('v76: no carga',k);
     im.src=(typeof TEX76!=='undefined'&&TEX76[k])||'mapas/cumbre/'+k+'.jpg'}}
 M76.vivo=()=>M76.ok&&M76.listo&&!M76.perdido&&CAL.niv<2;
@@ -12021,7 +12041,7 @@ function dibujar(dt){
 /* ============ ONLINE ============
    Los dos PC corren la misma simulacion (es determinista) y solo se mandan las ordenes de cada uno, unos cuadros por adelantado.
    Cada segundo comparan una huella del estado; si difiere, el anfitrion manda el suyo completo y siguen. */
-const VER='76',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
+const VER='77',LETRAS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='esquiva-sala-',LINK='https://josevergara1999.github.io/esquiva/';
 const RED={on:false,est:'inicio',host:false,yo:0,peer:null,con:null,cod:'',msg:'',modo:'coop',dif:0,camps:['mago','mago'],ret:4,rtt:0,ep:0,ac:0,cola:[],mias:new Map(),suyas:new Map(),hMia:new Map(),hSuya:new Map(),tRec:0,trozos:[],elig:null,resinc:0,copiado:-9999};
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return h};
 function volcar(){return JSON.stringify({g:G,r:G.rng.s(),c:G.js.map(p=>p.g_rngC.s())},(k,v)=>k==='T'||k==='def'||k==='kit'||k==='p'||typeof v==='function'?undefined:v)}
@@ -12922,7 +12942,7 @@ function pruebas(){
     P('N2 Maestro Tierra a 2 s: muros y combos seguidos sin quedar atrapado',()=>{const r=mulberry(4);T.vacio(0,1,{camp:'tierra',mapa:true});G.modo='practica';G.prac={tipos:['linea'],cant:0,cd2:true,vidaInf:true};const p=G.p,u={};
       for(let i=0;i<9000;i++){if(r()<.12){const k='QWERD'[Math.floor(r()*5)];if(pulsar(k,p.x+(r()-.5)*1400,p.y+(r()-.5)*1400))u[k]=(u[k]||0)+1}if(i%60===0)T.click(300+r()*2700,100+r()*1300);T.paso(1);ok(!G.muros||G.muros.length===1,'dos muros');if(!p.drag)ok(libre(p),'atrapado '+i)}
       for(const k of 'QWERD')ok(u[k]>3,k+' casi no salio '+u[k])});
-    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===4&&CAMP.tierra.n==='Maestro Tierra'&&CAMP.samurai.n==='Samurái','CAMP');ok(VER==='76','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
+    P('T18 menu con tres personajes y partida guardada',()=>{ok(Object.keys(CAMP).length===4&&CAMP.tierra.n==='Maestro Tierra'&&CAMP.samurai.n==='Samurái','CAMP');ok(VER==='77','VER');const a=DATOS.camp;DATOS.camp='tierra';nuevo('practica',0,{camp:DATOS.camp,prac:{tipos:['linea'],cant:1,vidaInf:true,invul:false,equipo:2,dobles:false,habs:1}});ok(G.p.camp==='tierra'&&G.p.cartas.nudillos&&G.p.botas==='rapidas','practica con equipo');
       nuevo('olas',0,{camp:'nadie'});ok(G.p.camp==='mago','un personaje desconocido debia volver al mago');DATOS.camp=a});
   }
   P('5 vuelta del orbe',()=>{T.vacio(0);T.jugador(1000,1050);const e=T.crear('orbe',1780,1050),a=T.disparar(e,1000,1050);T.paso(Math.ceil(.4*60));
